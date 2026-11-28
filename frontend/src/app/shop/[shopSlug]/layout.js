@@ -268,7 +268,13 @@ export default async function ShopLayout({ children, params }) {
   // একই কারণে করে) — নাহলে DB-তে verified থাকা কোনো শপ লোকাল dev-এও লাইভ
   // ডোমেইনে রিডাইরেক্ট করে দেবে, স্লাগ-ভিত্তিক লোকাল টেস্টিং ভেঙে যাবে।
   const isDev = process.env.NODE_ENV !== "production";
-  if (!isDev && shopSlug !== DOMAIN_MODE_MARKER && shop.domain && shop.domainStatus === "verified") {
+  if (
+    !isDev &&
+    shopSlug !== DOMAIN_MODE_MARKER &&
+    shop.domain &&
+    shop.domainStatus === "verified" &&
+    shop.domainLiveStatus === "live"
+  ) {
     const originalPath = incomingHeaders.get("x-original-path") || `/shop/${shopSlug}`;
     const restPath = originalPath.slice(`/shop/${shopSlug}`.length) || "/";
     permanentRedirect(`https://${shop.domain}${restPath}`);

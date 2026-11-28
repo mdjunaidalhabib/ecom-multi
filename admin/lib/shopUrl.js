@@ -10,7 +10,12 @@ const SHOP_BASE_URL = RAW_SHOP_BASE_URL
 
 export function getShopPublicUrl(shop) {
   if (!shop?.slug && !shop?.domain) return "";
-  if (shop.domain) return `https://${String(shop.domain).replace(/^https?:\/\//i, "")}`;
+  // A saved or DNS-verified domain can still point at the platform landing
+  // page until the shop frontend is attached and responding. Use it only
+  // after the live check confirms the shop is served there.
+  if (shop.domain && shop.domainStatus === "verified" && shop.domainLiveStatus === "live") {
+    return `https://${String(shop.domain).replace(/^https?:\/\//i, "")}`;
+  }
   if (!SHOP_BASE_URL) return "";
   return `${SHOP_BASE_URL}/shop/${shop.slug}`;
 }

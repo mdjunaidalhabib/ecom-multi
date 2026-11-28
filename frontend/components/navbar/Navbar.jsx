@@ -166,7 +166,7 @@ export default function Navbar({ initialNavbar = null }) {
               <img
                 src={navbar.brand.logo}
                 alt={navbar?.brand?.name || "Brand"}
-                className="h-8 w-8 md:h-10 md:w-10 object-cover rounded-lg"
+                className="h-10 w-auto max-w-[130px] md:h-12 md:max-w-[180px] object-contain shrink-0"
                 onError={() => setImgError(true)}
               />
             ) : (
