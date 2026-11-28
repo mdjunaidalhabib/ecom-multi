@@ -6,11 +6,42 @@ const parsedBackendApiUrl = new URL(backendApiUrl);
 // ✅ R2 public bucket URL (custom domain বা r2.dev) — নতুন সব image upload এখন এখানে যায়
 const r2PublicUrl = process.env.R2_PUBLIC_URL ? new URL(process.env.R2_PUBLIC_URL) : null;
 
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=31536000" },
+  {
+    key: "Content-Security-Policy",
+    value: [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self' https:",
+      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data: https://fonts.gstatic.com",
+      "connect-src 'self' https: wss:",
+      "frame-src 'self' https://www.googletagmanager.com",
+      "upgrade-insecure-requests",
+    ].join("; "),
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=(self)",
+  },
+];
+
 const nextConfig = {
   // ✅ Docker-এর জন্য: শুধু চালাতে যা লাগে সেটুকু .next/standalone-এ কপি হয় — image অনেক ছোট হয়
   output: "standalone",
   // রুটেও package-lock আছে, তাই tracing root এই অ্যাপের ফোল্ডারে আটকে রাখা হলো
   outputFileTracingRoot: __dirname,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   images: {
     remotePatterns: [
       {
