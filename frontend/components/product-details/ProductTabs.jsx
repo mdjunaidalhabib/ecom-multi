@@ -40,7 +40,7 @@ function toSafeHtml(value) {
 // ✅ variant: "pill" (classic ডিফল্ট, অপরিবর্তিত), "underline" (FirstCart —
 // দেখুন frontend/components/themes/firstcart/ProductDetails.jsx) — দুটোই
 // ক্লিক করে ট্যাব বদলানোর UI। "stacked" (Shop Start — দেখুন
-// frontend/components/themes/terra/ProductDetails.jsx) ট্যাব-ক্লিক ছাড়াই
+// frontend/components/themes/shopstart/ProductDetails.jsx) ট্যাব-ক্লিক ছাড়াই
 // Description/Return policy/Reviews তিনটা সেকশন একটার পর একটা সবসময় দেখায়।
 // ভেতরের description/policy/review লজিক তিন variant-এই অভিন্ন।
 export default function ProductTabs({ product, tab, setTab, variant = "pill" }) {

@@ -161,7 +161,7 @@ export default function CategoryBrowserClient({
               >
                 <div className="relative w-8 h-8 md:w-10 md:h-10 flex-shrink-0 rounded-md overflow-hidden border bg-white">
                   <Image loader={cloudinaryLoader}
-                    src={cat.image || "/no-image.png"}
+                    src={cat.image || "/no-image.svg"}
                     alt={cat.name}
                     fill
                     sizes="40px"

@@ -28,7 +28,7 @@ async function getProductData(id) {
     product.image = product.images[0];
   }
   if (!product.image) {
-    product.image = "/no-image.png";
+    product.image = "/no-image.svg";
   }
 
   const categories = Array.isArray(product.categories)

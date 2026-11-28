@@ -14,7 +14,7 @@ export default function ProductGallery({
       <div className="relative w-full max-w-[520px] sm:max-w-[560px] md:max-w-[580px] mx-auto aspect-square rounded-xl overflow-hidden bg-white shadow-sm">
         <Image
           loader={cloudinaryLoader}
-          src={images[activeIdx] || "/no-image.png"}
+          src={images[activeIdx] || "/no-image.svg"}
           alt={productName}
           fill
           priority
@@ -47,7 +47,7 @@ export default function ProductGallery({
             >
               <Image
                 loader={cloudinaryLoader}
-                src={src || "/no-image.png"}
+                src={src || "/no-image.svg"}
                 alt={`${productName}-${i}`}
                 fill
                 loading="lazy"

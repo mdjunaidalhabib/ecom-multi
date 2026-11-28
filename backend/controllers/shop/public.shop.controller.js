@@ -8,7 +8,7 @@ import Navbar, {
 import { DEFAULT_PLATFORM_BRAND_NAME } from "../../src/constants/branding.constants.js";
 
 const FALLBACK_THEME = {
-  baseLayout: "classic",
+  baseLayout: "opencart",
   colors: {
     primary: "#db2777",
     primaryDark: "#be185d",
@@ -32,7 +32,7 @@ export const getShopInfo = async (req, res) => {
     if (!shop) return res.status(404).json({ message: "Shop not found" });
 
     const planDoc = await Plan.findOne({ key: shop.plan }).select("theme");
-    const planDefault = planDoc?.theme || "classic";
+    const planDefault = planDoc?.theme || "opencart";
     const effectiveThemeKey = shop.branding?.theme || planDefault;
     const themeDoc = await Theme.findOne({ key: effectiveThemeKey });
     const themeConfig = themeDoc

@@ -10,8 +10,9 @@ import LoginNotice from "../../../../components/LoginNotice";
 import PlatformLanding from "../../../../components/platform/PlatformLanding";
 import { getProjectPageUrl } from "../../../../lib/platformProjects";
 import PlatformLegalPage from "../../../../components/platform/PlatformLegalPage";
-import { getShopInfo } from "../../../../lib/serverApi";
+import { getShopInfo, serverFetch } from "../../../../lib/serverApi";
 import { getTheme } from "../../../../lib/themeRegistry";
+import { normalizeThemeKey } from "../../../../lib/themeKeys";
 import { buildThemeVars } from "../../../../lib/themeVars";
 import { DOMAIN_MODE_MARKER, shopBasePath } from "../../../../lib/shopMode";
 import { toShortName } from "../../../../lib/manifest";
@@ -281,6 +282,18 @@ export default async function ShopLayout({ children, params }) {
   } = getTheme(shop.theme?.baseLayout);
   const themeVars = buildThemeVars(shop.theme);
 
+  // classic Navbar-এর brand লোগো/নাম আগে শুধু hydrate-এর পরে client fetch দিয়ে আসত।
+  // এখানে সার্ভারেই (30s cached) এনে প্রথম HTML-এ বসানো হয়। ব্যর্থ হলে null → আগের মতো client fetch।
+  const usesOpenCartNavbar = normalizeThemeKey(shop.theme?.baseLayout) === "opencart";
+  const initialNavbar = usesOpenCartNavbar
+    ? await serverFetch("/navbar")
+        .then((d) => {
+          const brand = d?.brand || {};
+          return { ...d, brand: { ...brand, name: brand.name ?? "", logo: brand.logo ?? "" } };
+        })
+        .catch(() => null)
+    : null;
+
   // ✅ custom-domain ভিজিটর এই routeSlug-এই আসে, শুধু middleware.js এটাকে
   // DOMAIN_MODE_MARKER দিয়ে রিরাইট করে — সেই কেসে x-shop-slug পাঠানো ভুল
   // (backend slug lookup fail করবে), তাই এখানে undefined রাখা হচ্ছে যাতে
@@ -294,7 +307,7 @@ export default async function ShopLayout({ children, params }) {
         <ShopSuspensionGuard shopSlug={userShopSlug} />
         <LoginNotice />
         <StorefrontChrome
-          navbar={<Navbar />}
+          navbar={<Navbar initialNavbar={initialNavbar} />}
           footer={<Footer />}
           floatingActionButton={<ContactFab />}
           mainClassName={mainClassName}

@@ -164,7 +164,7 @@ export default function FirstCartCategoryBrowser({
                   >
                     <Image
                       loader={cloudinaryLoader}
-                      src={cat.image || "/no-image.png"}
+                      src={cat.image || "/no-image.svg"}
                       alt={cat.name}
                       fill
                       sizes="28px"

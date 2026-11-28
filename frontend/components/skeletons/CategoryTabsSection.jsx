@@ -222,7 +222,7 @@ export default function CategoryTabsSection() {
             >
               <div className="relative w-10 h-10 overflow-hidden rounded-lg border bg-white">
                 <Image loader={cloudinaryLoader}
-                  src={cat.image || "/no-image.png"}
+                  src={cat.image || "/no-image.svg"}
                   alt={cat.name}
                   fill
                   sizes="40px"
@@ -259,7 +259,7 @@ export default function CategoryTabsSection() {
               <div className="flex items-center gap-3 mb-4">
                 <div className="relative w-10 h-10 overflow-hidden rounded-xl border bg-white shadow-sm flex-shrink-0">
                   <Image loader={cloudinaryLoader}
-                    src={cat.image || "/no-image.png"}
+                    src={cat.image || "/no-image.svg"}
                     alt={cat.name}
                     fill
                     sizes="40px"

@@ -1,46 +1,50 @@
-import ClassicNavbar from "../components/navbar/Navbar";
-import ClassicFooter from "../components/home/footer";
-import ClassicHomeLayout from "../components/themes/classic/HomeLayout";
-import ClassicProductCard from "../components/home/ProductCard";
+import OpenCartNavbar from "../components/navbar/Navbar";
+import OpenCartFooter from "../components/home/footer";
+import OpenCartHomeLayout from "../components/themes/opencart/HomeLayout";
+import OpenCartProductCard from "../components/home/ProductCard";
 import SharedCategoryBrowser from "../components/categories/CategoryBrowserClient";
-import TerraNavbar from "../components/themes/terra/Navbar";
-import TerraFooter from "../components/themes/terra/Footer";
-import TerraHomeLayout from "../components/themes/terra/HomeLayout";
-import TerraContactFab from "../components/themes/terra/ContactFab";
-import TerraProductCard from "../components/themes/terra/ProductCard";
+import ShopStartNavbar from "../components/themes/shopstart/Navbar";
+import ShopStartFooter from "../components/themes/shopstart/Footer";
+import ShopStartHomeLayout from "../components/themes/shopstart/HomeLayout";
+import ShopStartContactFab from "../components/themes/shopstart/ContactFab";
+import ShopStartProductCard from "../components/themes/shopstart/ProductCard";
 import FirstCartNavbar from "../components/themes/firstcart/Navbar";
 import FirstCartFooter from "../components/themes/firstcart/Footer";
 import FirstCartHomeLayout from "../components/themes/firstcart/HomeLayout";
 import FirstCartContactFab from "../components/themes/firstcart/ContactFab";
 import FirstCartProductCard from "../components/themes/firstcart/ProductCard";
 import FirstCartCategoryBrowser from "../components/themes/firstcart/CategoryBrowser";
+import { normalizeThemeKey, DEFAULT_THEME_KEY } from "./themeKeys";
 import SharedProductDetails from "../components/product-details/ProductDetailsClient";
-import TerraProductDetails from "../components/themes/terra/ProductDetails";
+import ShopStartProductDetails from "../components/themes/shopstart/ProductDetails";
 import FirstCartProductDetails from "../components/themes/firstcart/ProductDetails";
 
 // Each entry is a full, independent component set for that storefront theme —
-// completely different layout/markup per theme, not just recolored classic.
-// A theme key with no registered components here falls back to "classic".
+// completely different layout/markup per theme, not just recolored opencart.
+// A theme key with no registered components here falls back to "opencart".
 const THEMES = {
-  classic: {
-    Navbar: ClassicNavbar,
-    Footer: ClassicFooter,
-    HomeLayout: ClassicHomeLayout,
-    ProductCard: ClassicProductCard,
+  // opencart = সুপার অ্যাডমিনের "OpenCart" থিম
+  opencart: {
+    Navbar: OpenCartNavbar,
+    Footer: OpenCartFooter,
+    HomeLayout: OpenCartHomeLayout,
+    ProductCard: OpenCartProductCard,
     CategoryBrowser: SharedCategoryBrowser,
     ProductDetails: SharedProductDetails,
     mainClassName: "bg-[var(--theme-bg)]",
   },
-  terra: {
-    Navbar: TerraNavbar,
-    Footer: TerraFooter,
-    HomeLayout: TerraHomeLayout,
-    ContactFab: TerraContactFab,
-    ProductCard: TerraProductCard,
+  // shopstart = সুপার অ্যাডমিনের "ShopStart" থিম
+  shopstart: {
+    Navbar: ShopStartNavbar,
+    Footer: ShopStartFooter,
+    HomeLayout: ShopStartHomeLayout,
+    ContactFab: ShopStartContactFab,
+    ProductCard: ShopStartProductCard,
     CategoryBrowser: SharedCategoryBrowser,
-    ProductDetails: TerraProductDetails,
+    ProductDetails: ShopStartProductDetails,
     mainClassName: "bg-[var(--theme-bg)]",
   },
+  // firstcart = সুপার অ্যাডমিনের "FirstCart" থিম
   firstcart: {
     Navbar: FirstCartNavbar,
     Footer: FirstCartFooter,
@@ -54,5 +58,5 @@ const THEMES = {
 };
 
 export function getTheme(themeKey) {
-  return THEMES[themeKey] || THEMES.classic;
+  return THEMES[normalizeThemeKey(themeKey)] || THEMES[DEFAULT_THEME_KEY];
 }

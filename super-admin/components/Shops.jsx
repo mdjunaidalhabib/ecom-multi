@@ -459,6 +459,20 @@ export default function Shops() {
         message: data?.message || (res.ok ? "চেক করা হয়েছে" : "❌ সমস্যা হয়েছে"),
         type: data?.verified ? "success" : "error",
       });
+      if (data?.adminDomainSetup) {
+        const setup = data.adminDomainSetup;
+        const note = !setup.dnsVerified
+          ? `Admin URL ${setup.domain}: registrar-এ admin A record VPS IP-তে point করুন।`
+          : setup.coolify?.ok
+            ? `Admin URL ${setup.domain} Coolify-তে যুক্ত হয়েছে; SSL চালু হতে কিছু সময় লাগতে পারে।`
+            : setup.coolify?.attempted
+              ? `Admin DNS ঠিক, কিন্তু Coolify-তে যোগ করা যায়নি: ${setup.coolify.error || "configuration check করুন"}.`
+              : "Admin DNS ঠিক, কিন্তু Coolify API credentials বা COOLIFY_ADMIN_APP_UUID কনফিগার করা নেই।";
+        setToast((current) => ({
+          ...current,
+          message: `${current?.message || ""} ${note}`,
+        }));
+      }
       loadShops();
     } catch {
       setToast({ message: "❌ Server error", type: "error" });
@@ -639,7 +653,7 @@ export default function Shops() {
             const domainInfo = getDomainStatusInfo(shop);
             const DomainIcon = domainInfo.icon;
             const effectiveTheme =
-              shop.branding?.theme || getPlan(shop.plan)?.theme || "classic";
+              shop.branding?.theme || getPlan(shop.plan)?.theme || "opencart";
             const themeIsOverridden = !!shop.branding?.theme;
             const expiryInfo = getExpiryInfo(shop);
 
@@ -722,6 +736,21 @@ export default function Shops() {
                   <div className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-slate-400">
                     <Globe size={15} />
                     কাস্টম ডোমেইন নেই — শপের নিজস্ব লিংক দিয়ে চলছে
+                  </div>
+                )}
+
+                {shop.domain && (
+                  <div className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-slate-400">
+                    <Globe size={15} className="shrink-0" />
+                    <span>Admin panel:</span>
+                    <a
+                      href={`https://admin.${shop.domain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="truncate hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
+                    >
+                      admin.{shop.domain}
+                    </a>
                   </div>
                 )}
 

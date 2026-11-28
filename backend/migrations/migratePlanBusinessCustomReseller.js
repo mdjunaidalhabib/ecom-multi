@@ -47,7 +47,7 @@ const NEW_PLANS = [
     name: "Custom",
     tagline: "আপনার ব্যবসার চাহিদা অনুযায়ী সম্পূর্ণ কাস্টমাইজড সমাধান",
     order: 3,
-    theme: "classic",
+    theme: "opencart",
     features: {
       customDomain: true,
       analytics: true,
@@ -64,7 +64,7 @@ const NEW_PLANS = [
     name: "Reseller",
     tagline: "একাধিক ক্লায়েন্ট/শপ পরিচালনা ও রিসেল করার জন্য",
     order: 4,
-    theme: "classic",
+    theme: "opencart",
     features: {
       customDomain: true,
       analytics: true,

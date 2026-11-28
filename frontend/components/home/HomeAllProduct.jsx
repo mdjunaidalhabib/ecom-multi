@@ -128,6 +128,12 @@ function HorizontalScrollRow({ children, className = "" }) {
   );
 }
 
+// হোম পেজে প্রতি ক্যাটাগরির row-তে কয়টা প্রোডাক্ট দেখানো হবে (firstcart থিমের মতোই);
+// সবগুলো দেখতে "See All" → /categories/[id]
+const HOME_ROW_LIMIT = 12;
+// হোমে প্রথমে কয়টা ক্যাটাগরি সেকশন দেখাবে; "আরও ক্যাটাগরি দেখুন" চাপলে প্রতিবার এতগুলো করে বাড়ে
+const CATEGORY_STEP = 6;
+
 // ── Category anchor smooth scroll ─────────────────────────
 function scrollToCategory(id) {
   const el = document.getElementById(`category-${id}`);
@@ -201,6 +207,7 @@ export default function CategoryTabsSection({
   const [error, setError] = useState(false);
   const [activeFilter, setActiveFilter] = useState(null);
   const [badges, setBadges] = useState(initialBadges || []);
+  const [visibleCats, setVisibleCats] = useState(CATEGORY_STEP);
 
   const categoryNavRef = useRef(null);
   const categoryNavDrag = useDragScroll(categoryNavRef);
@@ -320,6 +327,26 @@ export default function CategoryTabsSection({
     ? products.filter((p) => p[activeFilter] === true)
     : products;
 
+  // শুধু যেসব ক্যাটাগরিতে প্রোডাক্ট আছে
+  const sectionCats = categories.filter((cat) =>
+    products.some(
+      (p) =>
+        Array.isArray(p.categories) &&
+        p.categories.some((c) => String(c?._id ?? c) === String(cat._id)),
+    ),
+  );
+
+  // ক্যাটাগরি চিপে ক্লিক: সেকশনটা এখনো লুকানো থাকলে আগে খুলে তারপর স্ক্রল
+  const revealAndScroll = (id) => {
+    const idx = sectionCats.findIndex((c) => String(c._id) === String(id));
+    if (idx >= visibleCats) {
+      setVisibleCats(idx + 1);
+      setTimeout(() => scrollToCategory(id), 150);
+    } else {
+      setTimeout(() => scrollToCategory(id), 80);
+    }
+  };
+
   if (loading) {
     return (
       <div className="grid grid-cols-2 gap-4 px-4 py-10">
@@ -364,14 +391,14 @@ export default function CategoryTabsSection({
                 key={cat._id}
                 onClick={() => {
                   handleFilterChange(null);
-                  setTimeout(() => scrollToCategory(cat._id), 80);
+                  revealAndScroll(cat._id);
                 }}
                 className="inline-flex items-center gap-1.5 px-2 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
               >
                 <div className="relative w-8 h-8 overflow-hidden rounded-md border bg-white flex-shrink-0">
                   <Image
                     loader={cloudinaryLoader}
-                    src={cat.image || "/no-image.png"}
+                    src={cat.image || "/no-image.svg"}
                     alt={cat.name}
                     fill
                     sizes="32px"
@@ -394,14 +421,14 @@ export default function CategoryTabsSection({
                 key={cat._id}
                 onClick={() => {
                   handleFilterChange(null);
-                  setTimeout(() => scrollToCategory(cat._id), 80);
+                  revealAndScroll(cat._id);
                 }}
                 className="inline-flex items-center gap-1.5 px-2 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
               >
                 <div className="relative w-8 h-8 overflow-hidden rounded-md border bg-white flex-shrink-0">
                   <Image
                     loader={cloudinaryLoader}
-                    src={cat.image || "/no-image.png"}
+                    src={cat.image || "/no-image.svg"}
                     alt={cat.name}
                     fill
                     sizes="32px"
@@ -426,14 +453,14 @@ export default function CategoryTabsSection({
               key={cat._id}
               onClick={() => {
                 handleFilterChange(null);
-                setTimeout(() => scrollToCategory(cat._id), 80);
+                revealAndScroll(cat._id);
               }}
               className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
             >
               <div className="relative w-7 h-7 overflow-hidden rounded-md border bg-white flex-shrink-0">
                 <Image
                   loader={cloudinaryLoader}
-                  src={cat.image || "/no-image.png"}
+                  src={cat.image || "/no-image.svg"}
                   alt={cat.name}
                   fill
                   sizes="36px"
@@ -452,7 +479,10 @@ export default function CategoryTabsSection({
 
       {/* Products */}
       <div className="space-y-8">
-        <AnimatePresence mode="wait">
+        {/* initial={false}: সার্ভার-রেন্ডার করা প্রোডাক্ট সেকশন যেন opacity:0 নিয়ে
+            শুরু না হয় — নইলে JS hydrate হওয়া পর্যন্ত পুরো হোম কনটেন্ট অদৃশ্য থাকে
+            (Speed Index-এর প্রধান কারণ)। ফিল্টার বদলের animation আগের মতোই চলে। */}
+        <AnimatePresence mode="wait" initial={false}>
           {activeFilter ? (
             /* ── Filter view (Free Delivery / Best Discount / Cartvan Box) ── */
             <motion.div
@@ -502,23 +532,35 @@ export default function CategoryTabsSection({
               transition={{ duration: 0.2 }}
               className="space-y-8"
             >
-              {categories.map((cat) => {
-                const catProducts = products.filter(
+              {sectionCats.slice(0, visibleCats).map((cat, catIndex) => {
+                const allCatProducts = products.filter(
                   (p) =>
                     Array.isArray(p.categories) &&
                     p.categories.some(
                       (c) => String(c?._id ?? c) === String(cat._id),
                     ),
                 );
-                if (!catProducts.length) return null;
+                if (!allCatProducts.length) return null;
+                // হোমে প্রতি ক্যাটাগরিতে সর্বোচ্চ HOME_ROW_LIMIT টা — বাকিগুলো "See All"-এ
+                const catProducts = allCatProducts.slice(0, HOME_ROW_LIMIT);
 
                 return (
-                  <div key={cat._id} id={`category-${cat._id}`}>
+                  <div
+                    key={cat._id}
+                    id={`category-${cat._id}`}
+                    // প্রথম ক্যাটাগরির নিচের সেকশনগুলোর render/layout screen-এ আসা
+                    // পর্যন্ত স্কিপ হয় — মোবাইলে initial paint দ্রুত হয়
+                    className={
+                      catIndex > 0
+                        ? "[content-visibility:auto] [contain-intrinsic-size:auto_340px]"
+                        : undefined
+                    }
+                  >
                     <div className="flex items-center gap-2 mb-3">
                       <div className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg border overflow-hidden">
                         <Image
                           loader={cloudinaryLoader}
-                          src={cat.image || "/no-image.png"}
+                          src={cat.image || "/no-image.svg"}
                           alt={cat.name}
                           fill
                           sizes="40px"
@@ -569,6 +611,19 @@ export default function CategoryTabsSection({
                   </div>
                 );
               })}
+
+              {sectionCats.length > visibleCats && (
+                <div className="text-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCats((c) => c + CATEGORY_STEP)}
+                    className="inline-flex items-center gap-2 rounded-full border border-pink-500 px-6 py-2 text-sm font-semibold text-pink-600 transition-colors hover:bg-pink-500 hover:text-white"
+                  >
+                    আরও ক্যাটাগরি দেখুন ({sectionCats.length - visibleCats})
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

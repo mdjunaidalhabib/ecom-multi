@@ -22,7 +22,7 @@ import useShopPath from "../../../hooks/useShopPath";
 // stacked buy buttons. All business logic here is unchanged from
 // ProductDetailsClient.jsx — only the markup/layout differs (same pattern as
 // FirstCartProductDetails).
-export default function TerraProductDetails({
+export default function ShopStartProductDetails({
   product,
   categories = [],
   related = [],
@@ -97,7 +97,7 @@ export default function TerraProductDetails({
     if (main && !gallery.includes(main)) return [main, ...gallery];
     if (gallery.length > 0) return gallery;
 
-    return ["/no-image.png"];
+    return ["/no-image.svg"];
   }, [product, selectedColor]);
 
   // ✅ safety reset idx if invalid

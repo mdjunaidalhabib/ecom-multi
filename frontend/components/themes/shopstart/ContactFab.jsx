@@ -23,7 +23,7 @@ const TIP =
 // Shop Start: contact rail docked to the right edge — an orange tab that
 // slides open a white panel of orange contact icons. Same
 // /api/contact-button config as the classic floating button.
-export default function TerraContactFab() {
+export default function ShopStartContactFab() {
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState(null);
 

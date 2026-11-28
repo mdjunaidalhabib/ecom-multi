@@ -752,10 +752,15 @@ async function checkShopDomainLive(domain) {
 // COOLIFY_API_TOKEN/COOLIFY_APP_UUID) নিঃশব্দে স্কিপ করে — লোকাল dev-এ
 // দরকার নেই। বর্তমান fqdn list read করে শুধু নতুন domain টুকু append করে,
 // অন্য শপের attach করা domain কখনো মুছে না।
-async function attachDomainToCoolify(domain) {
+async function attachDomainToCoolify(
+  domain,
+  {
+    appUuid = process.env.COOLIFY_APP_UUID,
+    urls = [`https://${domain}`, `https://www.${domain}`],
+  } = {},
+) {
   const apiUrl = process.env.COOLIFY_API_URL;
   const token = process.env.COOLIFY_API_TOKEN;
-  const appUuid = process.env.COOLIFY_APP_UUID;
   if (!apiUrl || !token || !appUuid) return { attempted: false };
 
   const base = apiUrl.replace(/\/+$/, "");
@@ -780,7 +785,7 @@ async function attachDomainToCoolify(domain) {
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const wanted = [`https://${domain}`, `https://www.${domain}`];
+    const wanted = urls;
     const merged = [...existing];
     let changed = false;
     for (const url of wanted) {
@@ -881,10 +886,35 @@ export const verifyShopDomain = async (req, res) => {
 
     let liveResult = { live: false };
     let coolify = { attempted: false };
+    let adminDomainSetup = {
+      domain: `admin.${shop.domain}`,
+      dnsVerified: false,
+      coolify: { attempted: false },
+    };
     if (verified) {
       liveResult = await checkShopDomainLive(shop.domain);
       if (!liveResult.live) {
         coolify = await attachDomainToCoolify(shop.domain);
+      }
+
+      // Shop Admin gets its own host on the same shop domain. Attach it to
+      // the separate Admin Coolify application only after its DNS points at
+      // this VPS, so Coolify can issue the HTTPS certificate.
+      try {
+        const adminIps = await dns.resolve4(adminDomainSetup.domain);
+        adminDomainSetup.dnsVerified = adminIps.includes(expectedIp);
+        adminDomainSetup.resolvedIps = adminIps;
+        if (adminDomainSetup.dnsVerified) {
+          adminDomainSetup.coolify = await attachDomainToCoolify(
+            adminDomainSetup.domain,
+            {
+              appUuid: process.env.COOLIFY_ADMIN_APP_UUID,
+              urls: [`https://${adminDomainSetup.domain}`],
+            },
+          );
+        }
+      } catch {
+        adminDomainSetup.dnsVerified = false;
       }
       shop.domainLiveStatus = liveResult.live ? "live" : "unreachable";
       shop.domainLiveCheckedAt = new Date();
@@ -922,6 +952,7 @@ export const verifyShopDomain = async (req, res) => {
       resolvedIps,
       expectedIp,
       coolify,
+      adminDomainSetup,
       message,
       shop,
     });

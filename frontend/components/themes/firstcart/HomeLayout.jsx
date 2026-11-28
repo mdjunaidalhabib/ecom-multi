@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import cloudinaryLoader from "../../../lib/cloudinaryLoader";
@@ -8,6 +8,9 @@ import ImageSlider from "../../home/ImageSlider";
 import FirstCartProductCard from "./ProductCard";
 import useShopPath from "../../../hooks/useShopPath";
 import { ArrowRight } from "lucide-react";
+
+// হোমে প্রথমে কয়টা ক্যাটাগরির সেকশন দেখাবে, আর "আরও ক্যাটাগরি দেখুন"-এ প্রতিবার কয়টা বাড়বে
+const CATEGORY_STEP = 6;
 
 // প্রোডাক্ট গ্রিডের কলাম সংখ্যা: মোবাইল ২, sm ৩, lg ৪, xl ৫
 const GRID_CLASS =
@@ -97,10 +100,21 @@ function ProductRail({ products }) {
 export default function FirstCartHomeLayout({ products = [], categories = [], slides = [] }) {
   const router = useRouter();
   const { base } = useShopPath();
+  const [visibleCount, setVisibleCount] = useState(CATEGORY_STEP);
 
   const activeCategories = [...categories]
     .filter((c) => c.isActive !== false)
     .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
+
+  // শুধু যেসব ক্যাটাগরিতে প্রোডাক্ট আছে সেগুলোই সেকশন হিসেবে আসবে
+  const sectionCats = activeCategories.filter(
+    (cat) =>
+      products.some(
+        (p) =>
+          Array.isArray(p.categories) &&
+          p.categories.some((c) => String(c?._id ?? c) === String(cat._id)),
+      ),
+  );
 
   const goToCategoryPage = (cat) => router.push(`${base}/categories/${cat._id}`);
 
@@ -132,7 +146,7 @@ export default function FirstCartHomeLayout({ products = [], categories = [], sl
                 <span className="relative block aspect-square w-full overflow-hidden rounded-full bg-stone-100 ring-1 ring-[var(--theme-text)]/10 transition-shadow duration-300 group-hover:ring-2 group-hover:ring-[var(--theme-primary)]">
                   <Image
                     loader={cloudinaryLoader}
-                    src={cat.image || "/no-image.png"}
+                    src={cat.image || "/no-image.svg"}
                     alt={cat.name}
                     fill
                     sizes="200px"
@@ -149,7 +163,7 @@ export default function FirstCartHomeLayout({ products = [], categories = [], sl
       )}
 
       <div className="max-container space-y-16 pb-20 pt-10">
-        {activeCategories.map((cat) => {
+        {sectionCats.slice(0, visibleCount).map((cat) => {
           const catProducts = products.filter(
             (p) =>
               Array.isArray(p.categories) &&
@@ -181,6 +195,19 @@ export default function FirstCartHomeLayout({ products = [], categories = [], sl
             </section>
           );
         })}
+
+
+        {sectionCats.length > visibleCount && (
+          <div className="text-center">
+            <button
+              onClick={() => setVisibleCount((c) => c + CATEGORY_STEP)}
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-primary)] px-7 py-2.5 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--theme-primary)] transition-colors hover:bg-[var(--theme-primary)] hover:text-white"
+            >
+              আরও ক্যাটাগরি দেখুন ({sectionCats.length - visibleCount})
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         {activeCategories.every(
           (cat) =>

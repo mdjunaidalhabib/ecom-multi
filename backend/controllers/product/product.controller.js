@@ -517,6 +517,10 @@ export const updateProduct = async (req, res) => {
     const colorsFieldProvided = colors !== undefined;
     let incomingColors = colorsFieldProvided ? safeJSON(colors, []) : [];
     const allFiles = req.files || [];
+    // Retire old R2 objects only after the product document has been saved.
+    // Deleting during the update can leave MongoDB pointing at missing images
+    // if a later upload, validation, or save step fails.
+    const imageUrlsToDelete = [];
 
     if (!colorsFieldProvided) {
       // ✅ এই request এ images/colors related কিছুই পাঠানো হয়নি
@@ -545,9 +549,9 @@ export const updateProduct = async (req, res) => {
         images: Array.isArray(c.images) ? c.images : [],
       }));
 
-      // ✅ delete old non-variant images
-      if (product.image) await deleteFromR2(product.image);
-      for (let url of product.images) await deleteFromR2(url);
+      // ✅ delete old non-variant images after the replacement is saved
+      if (product.image) imageUrlsToDelete.push(product.image);
+      imageUrlsToDelete.push(...product.images);
 
       product.image = "";
       product.images = [];
@@ -604,7 +608,7 @@ export const updateProduct = async (req, res) => {
       // switching from variants to normal
       if (product.colors && product.colors.length > 0) {
         for (let color of product.colors) {
-          for (let url of color.images) await deleteFromR2(url);
+          imageUrlsToDelete.push(...color.images);
         }
         product.colors = [];
       }
@@ -615,7 +619,7 @@ export const updateProduct = async (req, res) => {
       const imagesToRemove = product.images.filter(
         (img) => !keepImages.includes(img),
       );
-      for (let url of imagesToRemove) await deleteFromR2(url);
+      imageUrlsToDelete.push(...imagesToRemove);
 
       let galleryFiles = allFiles.filter((f) => f.fieldname === "images");
       let newUploads = [];
@@ -718,6 +722,14 @@ export const updateProduct = async (req, res) => {
       isSoldOut !== undefined ? isSoldOut === "true" : computedSoldOut;
 
     await product.save();
+    const retainedImageUrls = new Set([
+      product.image,
+      ...(product.images || []),
+      ...(product.colors || []).flatMap((color) => color.images || []),
+    ].filter(Boolean));
+    for (const url of new Set(imageUrlsToDelete)) {
+      if (!retainedImageUrls.has(url)) await deleteFromR2(url);
+    }
     await normalizeOrders();
 
     // ✅ হাতে stock বদলালে পার্থক্যটুকু ledger-এ (না বদলালে কিছুই লেখা হয় না)

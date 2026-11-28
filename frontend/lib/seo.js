@@ -124,8 +124,8 @@ export function buildProductJsonLd({ origin, base, product, brand, description }
   const images = [
     ...new Set(
       [product.image, ...(product.images || [])].filter(
-        // "/no-image.png" হলো UI placeholder, Google-কে দেওয়ার মতো ছবি নয়
-        (src) => src && src !== "/no-image.png",
+        // "/no-image.svg" হলো UI placeholder, Google-কে দেওয়ার মতো ছবি নয়
+        (src) => src && src !== "/no-image.svg",
       ),
     ),
   ]

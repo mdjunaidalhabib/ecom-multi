@@ -204,7 +204,7 @@ export default function CheckoutPage() {
             variant?.images?.[0] ||
             p.image ||
             (Array.isArray(p.images) ? p.images[0] : null) ||
-            "/no-image.png";
+            "/no-image.svg";
 
           return {
             key: `${p._id}_${variant?.name || "default"}`,
@@ -240,7 +240,7 @@ export default function CheckoutPage() {
         variant?.images?.[0] ||
         p.image ||
         (Array.isArray(p.images) ? p.images[0] : null) ||
-        "/no-image.png";
+        "/no-image.svg";
 
       return [
         {
@@ -278,7 +278,7 @@ export default function CheckoutPage() {
           variant?.images?.[0] ||
           p.image ||
           (Array.isArray(p.images) ? p.images[0] : null) ||
-          "/no-image.png";
+          "/no-image.svg";
 
         const qty = toNumber(localQtyMap[key] ?? cart[key], 0);
 

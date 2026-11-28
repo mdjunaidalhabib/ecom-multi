@@ -35,7 +35,7 @@ const planSchema = new mongoose.Schema(
     // বিপরীতে — plan.js-এর মতোই প্লেইন স্ট্রিং FK।
     theme: {
       type: String,
-      default: "classic",
+      default: "opencart",
     },
 
     // ✅ Public pricing (ল্যান্ডিং পেজ ও Hikmah IT সাইটে দেখানোর জন্য)।
@@ -91,7 +91,7 @@ const SEED_PLANS = [
     tagline: "বাড়ন্ত ব্যবসার জন্য",
     order: 0,
     isDefault: true,
-    theme: "classic",
+    theme: "opencart",
     features: {
       customDomain: false,
       analytics: true,
@@ -108,7 +108,7 @@ const SEED_PLANS = [
     name: "Business",
     tagline: "পূর্ণাঙ্গ প্রফেশনাল ফিচারের জন্য",
     order: 1,
-    theme: "classic",
+    theme: "opencart",
     features: { ...ALL_FEATURES_ON },
     limits: { maxProducts: 0, maxAdmins: 5 },
   },
@@ -117,7 +117,7 @@ const SEED_PLANS = [
     name: "Custom",
     tagline: "আপনার ব্যবসার চাহিদা অনুযায়ী সম্পূর্ণ কাস্টমাইজড সমাধান",
     order: 2,
-    theme: "classic",
+    theme: "opencart",
     features: { ...ALL_FEATURES_ON },
     limits: { maxProducts: 0, maxAdmins: 10 },
   },
@@ -126,7 +126,7 @@ const SEED_PLANS = [
     name: "Reseller",
     tagline: "একাধিক ক্লায়েন্ট/শপ পরিচালনা ও রিসেল করার জন্য",
     order: 3,
-    theme: "classic",
+    theme: "opencart",
     features: { ...ALL_FEATURES_ON },
     limits: { maxProducts: 0, maxAdmins: 20 },
   },
@@ -135,7 +135,7 @@ const SEED_PLANS = [
     name: "Reseller Pro",
     tagline: "বড় রিসেলার ও এজেন্সির জন্য — বেশি স্টাফসহ",
     order: 4,
-    theme: "classic",
+    theme: "opencart",
     ctaType: "contact",
     features: { ...ALL_FEATURES_ON },
     limits: { maxProducts: 0, maxAdmins: 50 },

@@ -289,7 +289,7 @@ export default function CreateOrderModal({ open, onClose, onCreate, submitting =
           variant?.images?.[0] ||
           p.image ||
           (Array.isArray(p.images) ? p.images[0] : null) ||
-          "/no-image.png";
+          "/no-image.svg";
 
         return {
           ...it,
@@ -498,7 +498,7 @@ export default function CreateOrderModal({ open, onClose, onCreate, submitting =
           variant?.images?.[0] ||
           p.image ||
           (Array.isArray(p.images) ? p.images[0] : null) ||
-          "/no-image.png";
+          "/no-image.svg";
 
         return {
           productId: String(p._id),
@@ -812,7 +812,7 @@ export default function CreateOrderModal({ open, onClose, onCreate, submitting =
                         variant?.images?.[0] ||
                         p?.image ||
                         (Array.isArray(p?.images) ? p.images[0] : null) ||
-                        "/no-image.png";
+                        "/no-image.svg";
 
                       const outOfStock = !!p && stock <= 0;
 
@@ -828,7 +828,7 @@ export default function CreateOrderModal({ open, onClose, onCreate, submitting =
                             className="w-full h-14 rounded-3xl border border-gray-100 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 flex items-center gap-3 hover:border-blue-200 dark:hover:border-blue-500/40 hover:bg-blue-50/30 dark:hover:bg-blue-500/10 transition"
                           >
                             <img
-                              src={p ? image : "/no-image.png"}
+                              src={p ? image : "/no-image.svg"}
                               alt=""
                               className="w-11 h-11 rounded-2xl border dark:border-slate-600 object-cover"
                             />
@@ -1536,7 +1536,7 @@ function ProductPickerModal({
               const img =
                 p.image ||
                 (Array.isArray(p.images) ? p.images[0] : null) ||
-                "/no-image.png";
+                "/no-image.svg";
 
               const stock = Number.isFinite(Number(p.stock))
                 ? Number(p.stock)

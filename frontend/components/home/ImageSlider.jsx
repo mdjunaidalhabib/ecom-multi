@@ -136,7 +136,7 @@ export default function ImageSlider({
   const transform = `translateX(calc(${baseTranslate}% + ${dragPercent()}%))`;
 
   if (shouldShowSkeleton) {
-    return <ImageSliderSkeleton ratioClass={ratioClass} showDots={false} />;
+    return <ImageSliderSkeleton ratioClass={ratioClass} showDots={false} bare={bare} />;
   }
 
   return (

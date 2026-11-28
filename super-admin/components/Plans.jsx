@@ -133,7 +133,7 @@ const emptyForm = () => ({
 const formFromPlan = (plan) => ({
   name: plan.name || "",
   tagline: plan.tagline || "",
-  theme: plan.theme || "classic",
+  theme: plan.theme || "opencart",
   isVisible: plan.isVisible !== false,
   price: plan.price ?? 0,
   originalPrice: plan.originalPrice ?? 0,

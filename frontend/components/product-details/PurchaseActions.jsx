@@ -3,7 +3,7 @@ import QuantityController from "../home/QuantityController";
 import CheckoutButton from "../home/CheckoutButton";
 
 // ✅ variant: "row" (classic/firstcart ডিফল্ট, অপরিবর্তিত — পাশাপাশি বাটন) বা
-// "stacked" (Shop Start — দেখুন frontend/components/themes/terra/ProductDetails.jsx)।
+// "stacked" (Shop Start — দেখুন frontend/components/themes/shopstart/ProductDetails.jsx)।
 // শুধু বাটনের arrangement/size বদলায়, cart/checkout লজিক অভিন্ন।
 export default function PurchaseActions({
   product,

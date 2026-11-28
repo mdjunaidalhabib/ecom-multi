@@ -99,7 +99,7 @@ export default function FirstCartProductDetails({
     if (main && !gallery.includes(main)) return [main, ...gallery];
     if (gallery.length > 0) return gallery;
 
-    return ["/no-image.png"];
+    return ["/no-image.svg"];
   }, [product, selectedColor]);
 
   // ✅ safety reset idx if invalid

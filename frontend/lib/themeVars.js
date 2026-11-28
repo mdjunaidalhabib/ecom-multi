@@ -17,6 +17,8 @@ const FONT_STACKS = {
 // as a bracket pattern here, since Tailwind's content scanner reads this
 // file's raw text too — a literal "[var(--theme-*)]" here was previously
 // getting picked up and compiled as its own (invalid) CSS class).
+import { normalizeThemeKey } from "./themeKeys";
+
 export function buildThemeVars(theme) {
   const colors = theme?.colors || {};
   const fonts = theme?.fonts || {};
@@ -24,7 +26,7 @@ export function buildThemeVars(theme) {
   // Terra ("Shop Start") আর FirstCart থিমে shared ProductCard-এর body সাদা +
   // theme primary accent হিসেবে ব্যবহার হয়। Classic (OpenCart) থিম এগুলো unset
   // রাখে, তাই card/পেজ নিজের built-in pink fallback-এ থাকে।
-  const isWhiteLayout = theme?.baseLayout === "terra" || theme?.baseLayout === "firstcart";
+  const isWhiteLayout = ["shopstart", "firstcart"].includes(normalizeThemeKey(theme?.baseLayout));
   const primary = colors.primary || "#ea580c";
   const primaryDark = colors.primaryDark || "#c2410c";
   const cardVars = isWhiteLayout

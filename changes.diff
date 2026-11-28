@@ -1,0 +1,999 @@
+diff --git a/backend/controllers/shop/myFeatures.admin.controller.js b/backend/controllers/shop/myFeatures.admin.controller.js
+index 265668c..683a8eb 100644
+--- a/backend/controllers/shop/myFeatures.admin.controller.js
++++ b/backend/controllers/shop/myFeatures.admin.controller.js
+@@ -18,7 +18,7 @@ export const getMyFeatures = async (req, res) => {
+ 
+     const features = await getPlanFeatures(shop.plan);
+     const planDoc = await Plan.findOne({ key: shop.plan });
+-    const planDefaultTheme = planDoc?.theme || "classic";
++    const planDefaultTheme = planDoc?.theme || "opencart";
+     const themeOverride = shop.branding?.theme || "";
+     const effectiveThemeKey = themeOverride || planDefaultTheme;
+     const themeDoc = await Theme.findOne({ key: effectiveThemeKey });
+diff --git a/backend/controllers/shop/plans.admin.controller.js b/backend/controllers/shop/plans.admin.controller.js
+index 357a56e..7a32fc5 100644
+--- a/backend/controllers/shop/plans.admin.controller.js
++++ b/backend/controllers/shop/plans.admin.controller.js
+@@ -144,7 +144,7 @@ export const createPlan = async (req, res) => {
+       name: trimmedName,
+       tagline: tagline ? String(tagline).trim().slice(0, 200) : "",
+       order: (lastPlan?.order ?? -1) + 1,
+-      theme: theme || "classic",
++      theme: theme || "opencart",
+       isVisible: isVisible !== false,
+       ...parsedPricing,
+       features: { fullStorefront: true, ...parseFeatures(features) },
+diff --git a/backend/controllers/shop/public.shop.controller.js b/backend/controllers/shop/public.shop.controller.js
+index 2de7134..83fb97a 100644
+--- a/backend/controllers/shop/public.shop.controller.js
++++ b/backend/controllers/shop/public.shop.controller.js
+@@ -8,7 +8,7 @@ import Navbar, {
+ import { DEFAULT_PLATFORM_BRAND_NAME } from "../../src/constants/branding.constants.js";
+ 
+ const FALLBACK_THEME = {
+-  baseLayout: "classic",
++  baseLayout: "opencart",
+   colors: {
+     primary: "#db2777",
+     primaryDark: "#be185d",
+@@ -32,7 +32,7 @@ export const getShopInfo = async (req, res) => {
+     if (!shop) return res.status(404).json({ message: "Shop not found" });
+ 
+     const planDoc = await Plan.findOne({ key: shop.plan }).select("theme");
+-    const planDefault = planDoc?.theme || "classic";
++    const planDefault = planDoc?.theme || "opencart";
+     const effectiveThemeKey = shop.branding?.theme || planDefault;
+     const themeDoc = await Theme.findOne({ key: effectiveThemeKey });
+     const themeConfig = themeDoc
+diff --git a/backend/controllers/shop/themes.admin.controller.js b/backend/controllers/shop/themes.admin.controller.js
+index d904d5f..c107851 100644
+--- a/backend/controllers/shop/themes.admin.controller.js
++++ b/backend/controllers/shop/themes.admin.controller.js
+@@ -2,7 +2,7 @@ import Theme, { FONT_PRESETS, listActiveThemes } from "../../src/models/Theme.js
+ import Plan from "../../src/models/Plan.js";
+ import Shop from "../../src/models/Shop.js";
+ 
+-const BASE_LAYOUTS = ["classic", "terra", "firstcart"];
++const BASE_LAYOUTS = ["opencart", "shopstart", "firstcart"];
+ const COLOR_KEYS = [
+   "primary",
+   "primaryDark",
+diff --git a/backend/migrations/migratePlanBusinessCustomReseller.js b/backend/migrations/migratePlanBusinessCustomReseller.js
+index bf45759..5baf488 100644
+--- a/backend/migrations/migratePlanBusinessCustomReseller.js
++++ b/backend/migrations/migratePlanBusinessCustomReseller.js
+@@ -47,7 +47,7 @@ const NEW_PLANS = [
+     name: "Custom",
+     tagline: "আপনার ব্যবসার চাহিদা অনুযায়ী সম্পূর্ণ কাস্টমাইজড সমাধান",
+     order: 3,
+-    theme: "classic",
++    theme: "opencart",
+     features: {
+       customDomain: true,
+       analytics: true,
+@@ -64,7 +64,7 @@ const NEW_PLANS = [
+     name: "Reseller",
+     tagline: "একাধিক ক্লায়েন্ট/শপ পরিচালনা ও রিসেল করার জন্য",
+     order: 4,
+-    theme: "classic",
++    theme: "opencart",
+     features: {
+       customDomain: true,
+       analytics: true,
+diff --git a/backend/migrations/renameThemeKeys.js b/backend/migrations/renameThemeKeys.js
+new file mode 100644
+index 0000000..0487cc6
+--- /dev/null
++++ b/backend/migrations/renameThemeKeys.js
+@@ -0,0 +1,79 @@
++/**
++ * ✅ Migration: থিমের key/baseLayout নাম বদল
++ *
++ *   classic → opencart   (সুপার অ্যাডমিনে "OpenCart")
++ *   terra   → shopstart  (সুপার অ্যাডমিনে "ShopStart")
++ *   firstcart অপরিবর্তিত
++ *
++ * যা আপডেট হয়:
++ *   - Theme.key          (শুধু সিস্টেম থিম, যেগুলোর key পুরনো নামে আছে)
++ *   - Theme.baseLayout   (সব থিম — কাস্টম প্রিসেটসহ)
++ *   - Plan.theme
++ *   - Shop.branding.theme
++ *
++ * Theme.key মডেলে immutable, তাই native collection দিয়ে আপডেট করা হয়।
++ *
++ * চালানোর নিয়ম (backend/ ফোল্ডার থেকে):
++ *   node migrations/renameThemeKeys.js
++ *
++ * প্রোডাকশন DB এর বিপরীতে (repo root থেকে):
++ *   npm run with-tunnel -- node migrations/renameThemeKeys.js
++ *
++ * ⚠️ নিরাপদে বারবার চালানো যায় (idempotent)। ফ্রন্টএন্ড পুরনো নামও চেনে
++ * (frontend/lib/themeKeys.js), তাই ডিপ্লয় আর migration যেকোনো ক্রমে হতে পারে।
++ */
++
++import dotenv from "dotenv";
++import mongoose from "mongoose";
++
++import connectDB from "../src/lib/db.js";
++import Theme from "../src/models/Theme.js";
++import Plan from "../src/models/Plan.js";
++import Shop from "../src/models/Shop.js";
++
++dotenv.config();
++
++const RENAMES = { classic: "opencart", terra: "shopstart" };
++
++async function run() {
++  await connectDB();
++
++  console.log("========== RENAME THEME KEYS ==========");
++
++  for (const [oldKey, newKey] of Object.entries(RENAMES)) {
++    // নতুন key আগে থেকেই থাকলে (যেমন আংশিক রান) key বদলাতে গেলে duplicate হবে — স্কিপ
++    const clash = await Theme.collection.findOne({ key: newKey });
++    const oldDoc = await Theme.collection.findOne({ key: oldKey });
++    if (oldDoc && !clash) {
++      await Theme.collection.updateOne({ _id: oldDoc._id }, { $set: { key: newKey } });
++      console.log(`✅ Theme.key "${oldKey}" → "${newKey}"`);
++    } else if (oldDoc && clash) {
++      console.log(`🟡 Theme "${newKey}" আগে থেকেই আছে — "${oldKey}" key স্কিপ, হাতে দেখুন।`);
++    }
++
++    const l = await Theme.collection.updateMany(
++      { baseLayout: oldKey },
++      { $set: { baseLayout: newKey } },
++    );
++    if (l.modifiedCount) console.log(`✅ Theme.baseLayout "${oldKey}" → "${newKey}": ${l.modifiedCount}টি`);
++
++    const p = await Plan.collection.updateMany({ theme: oldKey }, { $set: { theme: newKey } });
++    if (p.modifiedCount) console.log(`✅ Plan.theme "${oldKey}" → "${newKey}": ${p.modifiedCount}টি`);
++
++    const s = await Shop.collection.updateMany(
++      { "branding.theme": oldKey },
++      { $set: { "branding.theme": newKey } },
++    );
++    if (s.modifiedCount) console.log(`✅ Shop.branding.theme "${oldKey}" → "${newKey}": ${s.modifiedCount}টি`);
++  }
++
++  console.log("========== DONE ✅ ==========");
++  await mongoose.disconnect();
++  process.exit(0);
++}
++
++run().catch(async (err) => {
++  console.error("❌ Migration ব্যর্থ হয়েছে:", err);
++  await mongoose.disconnect();
++  process.exit(1);
++});
+diff --git a/backend/src/models/Plan.js b/backend/src/models/Plan.js
+index f2483d0..513753b 100644
+--- a/backend/src/models/Plan.js
++++ b/backend/src/models/Plan.js
+@@ -35,7 +35,7 @@ const planSchema = new mongoose.Schema(
+     // বিপরীতে — plan.js-এর মতোই প্লেইন স্ট্রিং FK।
+     theme: {
+       type: String,
+-      default: "classic",
++      default: "opencart",
+     },
+ 
+     // ✅ Public pricing (ল্যান্ডিং পেজ ও Hikmah IT সাইটে দেখানোর জন্য)।
+@@ -91,7 +91,7 @@ const SEED_PLANS = [
+     tagline: "বাড়ন্ত ব্যবসার জন্য",
+     order: 0,
+     isDefault: true,
+-    theme: "classic",
++    theme: "opencart",
+     features: {
+       customDomain: false,
+       analytics: true,
+@@ -108,7 +108,7 @@ const SEED_PLANS = [
+     name: "Business",
+     tagline: "পূর্ণাঙ্গ প্রফেশনাল ফিচারের জন্য",
+     order: 1,
+-    theme: "classic",
++    theme: "opencart",
+     features: { ...ALL_FEATURES_ON },
+     limits: { maxProducts: 0, maxAdmins: 5 },
+   },
+@@ -117,7 +117,7 @@ const SEED_PLANS = [
+     name: "Custom",
+     tagline: "আপনার ব্যবসার চাহিদা অনুযায়ী সম্পূর্ণ কাস্টমাইজড সমাধান",
+     order: 2,
+-    theme: "classic",
++    theme: "opencart",
+     features: { ...ALL_FEATURES_ON },
+     limits: { maxProducts: 0, maxAdmins: 10 },
+   },
+@@ -126,7 +126,7 @@ const SEED_PLANS = [
+     name: "Reseller",
+     tagline: "একাধিক ক্লায়েন্ট/শপ পরিচালনা ও রিসেল করার জন্য",
+     order: 3,
+-    theme: "classic",
++    theme: "opencart",
+     features: { ...ALL_FEATURES_ON },
+     limits: { maxProducts: 0, maxAdmins: 20 },
+   },
+@@ -135,7 +135,7 @@ const SEED_PLANS = [
+     name: "Reseller Pro",
+     tagline: "বড় রিসেলার ও এজেন্সির জন্য — বেশি স্টাফসহ",
+     order: 4,
+-    theme: "classic",
++    theme: "opencart",
+     ctaType: "contact",
+     features: { ...ALL_FEATURES_ON },
+     limits: { maxProducts: 0, maxAdmins: 50 },
+diff --git a/backend/src/models/Theme.js b/backend/src/models/Theme.js
+index b47313f..ea3539c 100644
+--- a/backend/src/models/Theme.js
++++ b/backend/src/models/Theme.js
+@@ -3,7 +3,7 @@ import mongoose from "mongoose";
+ // ✅ Theme — super-admin এখান থেকে "থিম প্রিসেট" তৈরি/এডিট/ডিলিট করে
+ // (দেখুন controllers/shop/themes.admin.controller.js)। প্রতিটা প্রিসেট
+ // একটা `baseLayout` (এখনো কোডে লেখা ২টা structural component সেট —
+-// classic/terra, দেখুন frontend/lib/themeRegistry.js) বেছে নিয়ে
++// opencart/shopstart/firstcart, দেখুন frontend/lib/themeRegistry.js) বেছে নিয়ে
+ // তার উপর নিজস্ব color/font বসায়। Plan.theme এবং Shop.branding.theme
+ // দুটোই এই মডেলের `key` ফিল্ডকে reference করে (foreign key না, প্লেইন
+ // স্ট্রিং — Plan.js-এর মতোই কারণে, দেখুন সেই ফাইলের কমেন্ট)।
+@@ -43,7 +43,7 @@ const themeSchema = new mongoose.Schema(
+     // কোন structural component সেট (Navbar/Footer/HomeLayout) রেন্ডার হবে
+     baseLayout: {
+       type: String,
+-      enum: ["classic", "terra", "firstcart"],
++      enum: ["opencart", "shopstart", "firstcart"],
+       required: true,
+     },
+ 
+@@ -69,11 +69,13 @@ export default Theme;
+ // key গুলো ইচ্ছাকৃতভাবে পুরনো Plan.theme/Shop.branding.theme এনাম ভ্যালুর
+ // (classic/terra) সাথে হুবহু মিলিয়ে রাখা হয়েছে, তাই কোনো ডেটা
+ // মাইগ্রেশন ছাড়াই আগের সব শপ/প্ল্যান এই নতুন কালেকশনের মধ্য দিয়ে resolve হয়।
++// key/baseLayout ডেটাবেসে সেভ থাকে (Plan.theme ও Shop.branding.theme এই key-কে পয়েন্ট করে)।
++// পুরনো "classic"/"terra" থেকে নতুন নামে নেওয়া হয়েছে — দেখুন migrations/renameThemeKeys.js
+ const SEED_THEMES = [
+   {
+-    key: "classic",
++    key: "opencart",
+     name: "OpenCart",
+-    baseLayout: "classic",
++    baseLayout: "opencart",
+     isSystem: true,
+     colors: {
+       primary: "#db2777",
+@@ -87,9 +89,9 @@ const SEED_THEMES = [
+     fonts: { heading: "default", body: "default" },
+   },
+   {
+-    key: "terra",
++    key: "shopstart",
+     name: "ShopStart",
+-    baseLayout: "terra",
++    baseLayout: "shopstart",
+     isSystem: true,
+     // ✅ Vivid orange on white with a warm charcoal secondary — bold, energetic storefront feel
+     colors: {
+diff --git a/frontend/components/home/HomeAllProduct.jsx b/frontend/components/home/HomeAllProduct.jsx
+index 1f9c2d6..5651495 100644
+--- a/frontend/components/home/HomeAllProduct.jsx
++++ b/frontend/components/home/HomeAllProduct.jsx
+@@ -128,6 +128,12 @@ function HorizontalScrollRow({ children, className = "" }) {
+   );
+ }
+ 
++// হোম পেজে প্রতি ক্যাটাগরির row-তে কয়টা প্রোডাক্ট দেখানো হবে (firstcart থিমের মতোই);
++// সবগুলো দেখতে "See All" → /categories/[id]
++const HOME_ROW_LIMIT = 12;
++// হোমে প্রথমে কয়টা ক্যাটাগরি সেকশন দেখাবে; "আরও ক্যাটাগরি দেখুন" চাপলে প্রতিবার এতগুলো করে বাড়ে
++const CATEGORY_STEP = 6;
++
+ // ── Category anchor smooth scroll ─────────────────────────
+ function scrollToCategory(id) {
+   const el = document.getElementById(`category-${id}`);
+@@ -201,6 +207,7 @@ export default function CategoryTabsSection({
+   const [error, setError] = useState(false);
+   const [activeFilter, setActiveFilter] = useState(null);
+   const [badges, setBadges] = useState(initialBadges || []);
++  const [visibleCats, setVisibleCats] = useState(CATEGORY_STEP);
+ 
+   const categoryNavRef = useRef(null);
+   const categoryNavDrag = useDragScroll(categoryNavRef);
+@@ -320,6 +327,26 @@ export default function CategoryTabsSection({
+     ? products.filter((p) => p[activeFilter] === true)
+     : products;
+ 
++  // শুধু যেসব ক্যাটাগরিতে প্রোডাক্ট আছে
++  const sectionCats = categories.filter((cat) =>
++    products.some(
++      (p) =>
++        Array.isArray(p.categories) &&
++        p.categories.some((c) => String(c?._id ?? c) === String(cat._id)),
++    ),
++  );
++
++  // ক্যাটাগরি চিপে ক্লিক: সেকশনটা এখনো লুকানো থাকলে আগে খুলে তারপর স্ক্রল
++  const revealAndScroll = (id) => {
++    const idx = sectionCats.findIndex((c) => String(c._id) === String(id));
++    if (idx >= visibleCats) {
++      setVisibleCats(idx + 1);
++      setTimeout(() => scrollToCategory(id), 150);
++    } else {
++      setTimeout(() => scrollToCategory(id), 80);
++    }
++  };
++
+   if (loading) {
+     return (
+       <div className="grid grid-cols-2 gap-4 px-4 py-10">
+@@ -364,7 +391,7 @@ export default function CategoryTabsSection({
+                 key={cat._id}
+                 onClick={() => {
+                   handleFilterChange(null);
+-                  setTimeout(() => scrollToCategory(cat._id), 80);
++                  revealAndScroll(cat._id);
+                 }}
+                 className="inline-flex items-center gap-1.5 px-2 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
+               >
+@@ -394,7 +421,7 @@ export default function CategoryTabsSection({
+                 key={cat._id}
+                 onClick={() => {
+                   handleFilterChange(null);
+-                  setTimeout(() => scrollToCategory(cat._id), 80);
++                  revealAndScroll(cat._id);
+                 }}
+                 className="inline-flex items-center gap-1.5 px-2 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
+               >
+@@ -426,7 +453,7 @@ export default function CategoryTabsSection({
+               key={cat._id}
+               onClick={() => {
+                 handleFilterChange(null);
+-                setTimeout(() => scrollToCategory(cat._id), 80);
++                revealAndScroll(cat._id);
+               }}
+               className="inline-flex items-center gap-2 px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg shadow-sm whitespace-nowrap"
+             >
+@@ -452,7 +479,10 @@ export default function CategoryTabsSection({
+ 
+       {/* Products */}
+       <div className="space-y-8">
+-        <AnimatePresence mode="wait">
++        {/* initial={false}: সার্ভার-রেন্ডার করা প্রোডাক্ট সেকশন যেন opacity:0 নিয়ে
++            শুরু না হয় — নইলে JS hydrate হওয়া পর্যন্ত পুরো হোম কনটেন্ট অদৃশ্য থাকে
++            (Speed Index-এর প্রধান কারণ)। ফিল্টার বদলের animation আগের মতোই চলে। */}
++        <AnimatePresence mode="wait" initial={false}>
+           {activeFilter ? (
+             /* ── Filter view (Free Delivery / Best Discount / Cartvan Box) ── */
+             <motion.div
+@@ -502,18 +532,30 @@ export default function CategoryTabsSection({
+               transition={{ duration: 0.2 }}
+               className="space-y-8"
+             >
+-              {categories.map((cat) => {
+-                const catProducts = products.filter(
++              {sectionCats.slice(0, visibleCats).map((cat, catIndex) => {
++                const allCatProducts = products.filter(
+                   (p) =>
+                     Array.isArray(p.categories) &&
+                     p.categories.some(
+                       (c) => String(c?._id ?? c) === String(cat._id),
+                     ),
+                 );
+-                if (!catProducts.length) return null;
++                if (!allCatProducts.length) return null;
++                // হোমে প্রতি ক্যাটাগরিতে সর্বোচ্চ HOME_ROW_LIMIT টা — বাকিগুলো "See All"-এ
++                const catProducts = allCatProducts.slice(0, HOME_ROW_LIMIT);
+ 
+                 return (
+-                  <div key={cat._id} id={`category-${cat._id}`}>
++                  <div
++                    key={cat._id}
++                    id={`category-${cat._id}`}
++                    // প্রথম ক্যাটাগরির নিচের সেকশনগুলোর render/layout screen-এ আসা
++                    // পর্যন্ত স্কিপ হয় — মোবাইলে initial paint দ্রুত হয়
++                    className={
++                      catIndex > 0
++                        ? "[content-visibility:auto] [contain-intrinsic-size:auto_340px]"
++                        : undefined
++                    }
++                  >
+                     <div className="flex items-center gap-2 mb-3">
+                       <div className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-lg border overflow-hidden">
+                         <Image
+@@ -569,6 +611,19 @@ export default function CategoryTabsSection({
+                   </div>
+                 );
+               })}
++
++              {sectionCats.length > visibleCats && (
++                <div className="text-center pt-2">
++                  <button
++                    type="button"
++                    onClick={() => setVisibleCats((c) => c + CATEGORY_STEP)}
++                    className="inline-flex items-center gap-2 rounded-full border border-pink-500 px-6 py-2 text-sm font-semibold text-pink-600 transition-colors hover:bg-pink-500 hover:text-white"
++                  >
++                    আরও ক্যাটাগরি দেখুন ({sectionCats.length - visibleCats})
++                    <ArrowRight className="w-4 h-4" />
++                  </button>
++                </div>
++              )}
+             </motion.div>
+           )}
+         </AnimatePresence>
+diff --git a/frontend/components/home/ProductCard.jsx b/frontend/components/home/ProductCard.jsx
+index 6e72753..052363e 100644
+--- a/frontend/components/home/ProductCard.jsx
++++ b/frontend/components/home/ProductCard.jsx
+@@ -126,7 +126,7 @@ const ProductCard = memo(({ product, priority = false }) => {
+           src={mainImage}
+           alt={product?.name || "Product"}
+           fill
+-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
++          sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 20vw"
+           priority={priority}
+           loading={priority ? "eager" : "lazy"}
+           className="object-cover rounded-lg transition-transform duration-500 group-hover:scale-105"
+diff --git a/frontend/components/navbar/Navbar.jsx b/frontend/components/navbar/Navbar.jsx
+index a228f3a..cf19644 100644
+--- a/frontend/components/navbar/Navbar.jsx
++++ b/frontend/components/navbar/Navbar.jsx
+@@ -36,8 +36,10 @@ const topBar = { open: { rotate: 45, y: 10 }, closed: { rotate: 0, y: 0 } };
+ const middleBar = { open: { opacity: 0 }, closed: { opacity: 1 } };
+ const bottomBar = { open: { rotate: -45, y: -7 }, closed: { rotate: 0, y: 0 } };
+ 
+-export default function Navbar() {
+-  const [navbar, setNavbar] = useState(null);
++// initialNavbar: shop layout (server) থেকে আসা /navbar রেসপন্স — থাকলে brand লোগো/নাম
++// প্রথম HTML-এই থাকে, hydrate + client fetch-এর জন্য অপেক্ষা করতে হয় না।
++export default function Navbar({ initialNavbar = null }) {
++  const [navbar, setNavbar] = useState(initialNavbar);
+   const [menuOpen, setMenuOpen] = useState(false);
+   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+   const [imgError, setImgError] = useState(false);
+diff --git a/frontend/components/product-details/ProductTabs.jsx b/frontend/components/product-details/ProductTabs.jsx
+index b729d02..d063bf2 100644
+--- a/frontend/components/product-details/ProductTabs.jsx
++++ b/frontend/components/product-details/ProductTabs.jsx
+@@ -40,7 +40,7 @@ function toSafeHtml(value) {
+ // ✅ variant: "pill" (classic ডিফল্ট, অপরিবর্তিত), "underline" (FirstCart —
+ // দেখুন frontend/components/themes/firstcart/ProductDetails.jsx) — দুটোই
+ // ক্লিক করে ট্যাব বদলানোর UI। "stacked" (Shop Start — দেখুন
+-// frontend/components/themes/terra/ProductDetails.jsx) ট্যাব-ক্লিক ছাড়াই
++// frontend/components/themes/shopstart/ProductDetails.jsx) ট্যাব-ক্লিক ছাড়াই
+ // Description/Return policy/Reviews তিনটা সেকশন একটার পর একটা সবসময় দেখায়।
+ // ভেতরের description/policy/review লজিক তিন variant-এই অভিন্ন।
+ export default function ProductTabs({ product, tab, setTab, variant = "pill" }) {
+diff --git a/frontend/components/product-details/PurchaseActions.jsx b/frontend/components/product-details/PurchaseActions.jsx
+index c91ec33..ff4a81b 100644
+--- a/frontend/components/product-details/PurchaseActions.jsx
++++ b/frontend/components/product-details/PurchaseActions.jsx
+@@ -3,7 +3,7 @@ import QuantityController from "../home/QuantityController";
+ import CheckoutButton from "../home/CheckoutButton";
+ 
+ // ✅ variant: "row" (classic/firstcart ডিফল্ট, অপরিবর্তিত — পাশাপাশি বাটন) বা
+-// "stacked" (Shop Start — দেখুন frontend/components/themes/terra/ProductDetails.jsx)।
++// "stacked" (Shop Start — দেখুন frontend/components/themes/shopstart/ProductDetails.jsx)।
+ // শুধু বাটনের arrangement/size বদলায়, cart/checkout লজিক অভিন্ন।
+ export default function PurchaseActions({
+   product,
+diff --git a/frontend/components/themes/firstcart/HomeLayout.jsx b/frontend/components/themes/firstcart/HomeLayout.jsx
+index 5ac4a7a..bcbb1b0 100644
+--- a/frontend/components/themes/firstcart/HomeLayout.jsx
++++ b/frontend/components/themes/firstcart/HomeLayout.jsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useCallback, useEffect, useRef } from "react";
++import { useCallback, useEffect, useRef, useState } from "react";
+ import { useRouter } from "next/navigation";
+ import Image from "next/image";
+ import cloudinaryLoader from "../../../lib/cloudinaryLoader";
+@@ -9,6 +9,9 @@ import FirstCartProductCard from "./ProductCard";
+ import useShopPath from "../../../hooks/useShopPath";
+ import { ArrowRight } from "lucide-react";
+ 
++// হোমে প্রথমে কয়টা ক্যাটাগরির সেকশন দেখাবে, আর "আরও ক্যাটাগরি দেখুন"-এ প্রতিবার কয়টা বাড়বে
++const CATEGORY_STEP = 6;
++
+ // প্রোডাক্ট গ্রিডের কলাম সংখ্যা: মোবাইল ২, sm ৩, lg ৪, xl ৫
+ const GRID_CLASS =
+   "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
+@@ -97,11 +100,22 @@ function ProductRail({ products }) {
+ export default function FirstCartHomeLayout({ products = [], categories = [], slides = [] }) {
+   const router = useRouter();
+   const { base } = useShopPath();
++  const [visibleCount, setVisibleCount] = useState(CATEGORY_STEP);
+ 
+   const activeCategories = [...categories]
+     .filter((c) => c.isActive !== false)
+     .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
+ 
++  // শুধু যেসব ক্যাটাগরিতে প্রোডাক্ট আছে সেগুলোই সেকশন হিসেবে আসবে
++  const sectionCats = activeCategories.filter(
++    (cat) =>
++      products.some(
++        (p) =>
++          Array.isArray(p.categories) &&
++          p.categories.some((c) => String(c?._id ?? c) === String(cat._id)),
++      ),
++  );
++
+   const goToCategoryPage = (cat) => router.push(`${base}/categories/${cat._id}`);
+ 
+   return (
+@@ -149,7 +163,7 @@ export default function FirstCartHomeLayout({ products = [], categories = [], sl
+       )}
+ 
+       <div className="max-container space-y-16 pb-20 pt-10">
+-        {activeCategories.map((cat) => {
++        {sectionCats.slice(0, visibleCount).map((cat) => {
+           const catProducts = products.filter(
+             (p) =>
+               Array.isArray(p.categories) &&
+@@ -182,6 +196,19 @@ export default function FirstCartHomeLayout({ products = [], categories = [], sl
+           );
+         })}
+ 
++
++        {sectionCats.length > visibleCount && (
++          <div className="text-center">
++            <button
++              onClick={() => setVisibleCount((c) => c + CATEGORY_STEP)}
++              className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-primary)] px-7 py-2.5 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--theme-primary)] transition-colors hover:bg-[var(--theme-primary)] hover:text-white"
++            >
++              আরও ক্যাটাগরি দেখুন ({sectionCats.length - visibleCount})
++              <ArrowRight className="h-3.5 w-3.5" />
++            </button>
++          </div>
++        )}
++
+         {activeCategories.every(
+           (cat) =>
+             !products.some(
+diff --git a/frontend/components/themes/classic/HomeLayout.jsx b/frontend/components/themes/opencart/HomeLayout.jsx
+similarity index 100%
+rename from frontend/components/themes/classic/HomeLayout.jsx
+rename to frontend/components/themes/opencart/HomeLayout.jsx
+diff --git a/frontend/components/themes/terra/ContactFab.jsx b/frontend/components/themes/shopstart/ContactFab.jsx
+similarity index 98%
+rename from frontend/components/themes/terra/ContactFab.jsx
+rename to frontend/components/themes/shopstart/ContactFab.jsx
+index 88468ab..ed85de2 100644
+--- a/frontend/components/themes/terra/ContactFab.jsx
++++ b/frontend/components/themes/shopstart/ContactFab.jsx
+@@ -23,7 +23,7 @@ const TIP =
+ // Shop Start: contact rail docked to the right edge — an orange tab that
+ // slides open a white panel of orange contact icons. Same
+ // /api/contact-button config as the classic floating button.
+-export default function TerraContactFab() {
++export default function ShopStartContactFab() {
+   const [open, setOpen] = useState(false);
+   const [config, setConfig] = useState(null);
+ 
+diff --git a/frontend/components/themes/terra/Footer.jsx b/frontend/components/themes/shopstart/Footer.jsx
+similarity index 99%
+rename from frontend/components/themes/terra/Footer.jsx
+rename to frontend/components/themes/shopstart/Footer.jsx
+index 76b6cf0..0f18f2e 100644
+--- a/frontend/components/themes/terra/Footer.jsx
++++ b/frontend/components/themes/shopstart/Footer.jsx
+@@ -54,7 +54,7 @@ const FOOTER_LINK =
+ // Terra Prestige: white footer with a orange hairline rule on top — same
+ // /api/footer data contract as the other themes. Three clean columns (brand,
+ // quick links, contact), outlined social icons, restrained bottom bar.
+-export default function TerraFooter() {
++export default function ShopStartFooter() {
+   const { base } = useShopPath();
+   const [data, setData] = useState(null);
+   const [loading, setLoading] = useState(true);
+diff --git a/frontend/components/themes/terra/HomeLayout.jsx b/frontend/components/themes/shopstart/HomeLayout.jsx
+similarity index 82%
+rename from frontend/components/themes/terra/HomeLayout.jsx
+rename to frontend/components/themes/shopstart/HomeLayout.jsx
+index 83921ce..fb13459 100644
+--- a/frontend/components/themes/terra/HomeLayout.jsx
++++ b/frontend/components/themes/shopstart/HomeLayout.jsx
+@@ -1,14 +1,17 @@
+ "use client";
+ 
+-import { useCallback, useEffect, useRef } from "react";
++import { useCallback, useEffect, useRef, useState } from "react";
+ import { useRouter } from "next/navigation";
+ import Image from "next/image";
+ import cloudinaryLoader from "../../../lib/cloudinaryLoader";
+ import ImageSlider from "../../home/ImageSlider";
+-import TerraProductCard from "./ProductCard";
++import ShopStartProductCard from "./ProductCard";
+ import useShopPath from "../../../hooks/useShopPath";
+ import { ArrowRight } from "lucide-react";
+ 
++// হোমে প্রথমে কয়টা ক্যাটাগরির সেকশন দেখাবে, আর "আরও ক্যাটাগরি দেখুন"-এ প্রতিবার কয়টা বাড়বে
++const CATEGORY_STEP = 6;
++
+ // প্রোডাক্ট গ্রিডের কলাম সংখ্যা: মোবাইল ২, sm ৩, lg ৪, xl ৫
+ const GRID_CLASS =
+   "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
+@@ -83,7 +86,7 @@ function ProductRail({ products }) {
+           key={prod._id}
+           className="w-[42%] flex-none snap-start sm:w-[30%] lg:w-[23%] xl:w-[18.2%]"
+         >
+-          <TerraProductCard product={prod} priority={i < 4} />
++          <ShopStartProductCard product={prod} priority={i < 4} />
+         </div>
+       ))}
+     </div>
+@@ -94,14 +97,25 @@ function ProductRail({ products }) {
+ // portrait category tiles with refined overlay captions, then category-grouped
+ // product grids under serif section headings with a gold rule. Same data as
+ // other themes.
+-export default function TerraHomeLayout({ products = [], categories = [], slides = [] }) {
++export default function ShopStartHomeLayout({ products = [], categories = [], slides = [] }) {
+   const router = useRouter();
+   const { base } = useShopPath();
++  const [visibleCount, setVisibleCount] = useState(CATEGORY_STEP);
+ 
+   const activeCategories = [...categories]
+     .filter((c) => c.isActive !== false)
+     .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
+ 
++  // শুধু যেসব ক্যাটাগরিতে প্রোডাক্ট আছে সেগুলোই সেকশন হিসেবে আসবে
++  const sectionCats = activeCategories.filter(
++    (cat) =>
++      products.some(
++        (p) =>
++          Array.isArray(p.categories) &&
++          p.categories.some((c) => String(c?._id ?? c) === String(cat._id)),
++      ),
++  );
++
+   const goToCategoryPage = (cat) => router.push(`${base}/categories/${cat._id}`);
+ 
+   return (
+@@ -149,7 +163,7 @@ export default function TerraHomeLayout({ products = [], categories = [], slides
+       )}
+ 
+       <div className="max-container space-y-16 pb-20 pt-10">
+-        {activeCategories.map((cat) => {
++        {sectionCats.slice(0, visibleCount).map((cat) => {
+           const catProducts = products.filter(
+             (p) =>
+               Array.isArray(p.categories) &&
+@@ -182,6 +196,19 @@ export default function TerraHomeLayout({ products = [], categories = [], slides
+           );
+         })}
+ 
++
++        {sectionCats.length > visibleCount && (
++          <div className="text-center">
++            <button
++              onClick={() => setVisibleCount((c) => c + CATEGORY_STEP)}
++              className="inline-flex items-center gap-2 rounded-full border border-[var(--theme-primary)] px-7 py-2.5 text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--theme-primary)] transition-colors hover:bg-[var(--theme-primary)] hover:text-white"
++            >
++              আরও ক্যাটাগরি দেখুন ({sectionCats.length - visibleCount})
++              <ArrowRight className="h-3.5 w-3.5" />
++            </button>
++          </div>
++        )}
++
+         {activeCategories.every(
+           (cat) =>
+             !products.some(
+@@ -192,7 +219,7 @@ export default function TerraHomeLayout({ products = [], categories = [], slides
+         ) && (
+           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+             {products.map((prod, i) => (
+-              <TerraProductCard key={prod._id} product={prod} priority={i < 4} />
++              <ShopStartProductCard key={prod._id} product={prod} priority={i < 4} />
+             ))}
+           </div>
+         )}
+diff --git a/frontend/components/themes/terra/Navbar.jsx b/frontend/components/themes/shopstart/Navbar.jsx
+similarity index 99%
+rename from frontend/components/themes/terra/Navbar.jsx
+rename to frontend/components/themes/shopstart/Navbar.jsx
+index bf1209b..0d00e22 100644
+--- a/frontend/components/themes/terra/Navbar.jsx
++++ b/frontend/components/themes/shopstart/Navbar.jsx
+@@ -29,7 +29,7 @@ const NAV_LINKS = [
+ // hairline rule, monogram brand mark, understated uppercase links and
+ // theme-primary accents for active states. Reuses the same functional
+ // widgets as the other themes.
+-export default function TerraNavbar() {
++export default function ShopStartNavbar() {
+   const [navbar, setNavbar] = useState(null);
+   const [menuOpen, setMenuOpen] = useState(false);
+   const [accountOpen, setAccountOpen] = useState(false);
+diff --git a/frontend/components/themes/terra/ProductCard.jsx b/frontend/components/themes/shopstart/ProductCard.jsx
+similarity index 97%
+rename from frontend/components/themes/terra/ProductCard.jsx
+rename to frontend/components/themes/shopstart/ProductCard.jsx
+index 6b28e63..9e78b49 100644
+--- a/frontend/components/themes/terra/ProductCard.jsx
++++ b/frontend/components/themes/shopstart/ProductCard.jsx
+@@ -14,7 +14,7 @@ import useShopPath from "../../../hooks/useShopPath";
+ // Terra Prestige: refined card — portrait image, hairline ring that turns gold
+ // on hover, ribbon discount tag, sentence-case "Add to cart" button. Same
+ // data/cart/wishlist/live-stock logic as classic.
+-const TerraProductCard = memo(({ product, priority = false }) => {
++const ShopStartProductCard = memo(({ product, priority = false }) => {
+   const { cart, updateCart, wishlist, toggleWishlist } = useCartUtils();
+   const { base } = useShopPath();
+   const router = useRouter();
+@@ -103,7 +103,7 @@ const TerraProductCard = memo(({ product, priority = false }) => {
+           src={mainImage}
+           alt={product?.name || "Product"}
+           fill
+-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
++          sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 20vw"
+           priority={priority}
+           loading={priority ? "eager" : "lazy"}
+           className={`object-cover transition-transform duration-700 group-hover:scale-105 ${
+@@ -203,6 +203,6 @@ const TerraProductCard = memo(({ product, priority = false }) => {
+   );
+ });
+ 
+-TerraProductCard.displayName = "TerraProductCard";
++ShopStartProductCard.displayName = "ShopStartProductCard";
+ 
+-export default TerraProductCard;
++export default ShopStartProductCard;
+diff --git a/frontend/components/themes/terra/ProductDetails.jsx b/frontend/components/themes/shopstart/ProductDetails.jsx
+similarity index 99%
+rename from frontend/components/themes/terra/ProductDetails.jsx
+rename to frontend/components/themes/shopstart/ProductDetails.jsx
+index cbba3c2..67917f0 100644
+--- a/frontend/components/themes/terra/ProductDetails.jsx
++++ b/frontend/components/themes/shopstart/ProductDetails.jsx
+@@ -22,7 +22,7 @@ import useShopPath from "../../../hooks/useShopPath";
+ // stacked buy buttons. All business logic here is unchanged from
+ // ProductDetailsClient.jsx — only the markup/layout differs (same pattern as
+ // FirstCartProductDetails).
+-export default function TerraProductDetails({
++export default function ShopStartProductDetails({
+   product,
+   categories = [],
+   related = [],
+diff --git a/frontend/lib/themeKeys.js b/frontend/lib/themeKeys.js
+new file mode 100644
+index 0000000..ced7e2d
+--- /dev/null
++++ b/frontend/lib/themeKeys.js
+@@ -0,0 +1,19 @@
++// থিমের key/baseLayout: "opencart" (OpenCart), "shopstart" (ShopStart), "firstcart" (FirstCart)।
++//
++// পুরনো নাম ("classic", "terra") ডেটাবেস migration
++// (backend/migrations/renameThemeKeys.js) চালানোর আগে/ডিপ্লয়ের মাঝের সময়ে
++// এখনো আসতে পারে — তাই এখানে alias দিয়ে নতুন নামে ম্যাপ করা হয়, যাতে
++// ডিপ্লয় আর migration যেকোনো ক্রমে হলেও কোনো শপের থিম ভেঙে না যায়।
++export const DEFAULT_THEME_KEY = "opencart";
++
++const LEGACY_ALIASES = {
++  classic: "opencart",
++  terra: "shopstart",
++};
++
++const KNOWN_KEYS = ["opencart", "shopstart", "firstcart"];
++
++export function normalizeThemeKey(key) {
++  const k = LEGACY_ALIASES[key] || key;
++  return KNOWN_KEYS.includes(k) ? k : DEFAULT_THEME_KEY;
++}
+diff --git a/frontend/lib/themeRegistry.js b/frontend/lib/themeRegistry.js
+index a09ffb1..51ac5d2 100644
+--- a/frontend/lib/themeRegistry.js
++++ b/frontend/lib/themeRegistry.js
+@@ -1,46 +1,50 @@
+-import ClassicNavbar from "../components/navbar/Navbar";
+-import ClassicFooter from "../components/home/footer";
+-import ClassicHomeLayout from "../components/themes/classic/HomeLayout";
+-import ClassicProductCard from "../components/home/ProductCard";
++import OpenCartNavbar from "../components/navbar/Navbar";
++import OpenCartFooter from "../components/home/footer";
++import OpenCartHomeLayout from "../components/themes/opencart/HomeLayout";
++import OpenCartProductCard from "../components/home/ProductCard";
+ import SharedCategoryBrowser from "../components/categories/CategoryBrowserClient";
+-import TerraNavbar from "../components/themes/terra/Navbar";
+-import TerraFooter from "../components/themes/terra/Footer";
+-import TerraHomeLayout from "../components/themes/terra/HomeLayout";
+-import TerraContactFab from "../components/themes/terra/ContactFab";
+-import TerraProductCard from "../components/themes/terra/ProductCard";
++import ShopStartNavbar from "../components/themes/shopstart/Navbar";
++import ShopStartFooter from "../components/themes/shopstart/Footer";
++import ShopStartHomeLayout from "../components/themes/shopstart/HomeLayout";
++import ShopStartContactFab from "../components/themes/shopstart/ContactFab";
++import ShopStartProductCard from "../components/themes/shopstart/ProductCard";
+ import FirstCartNavbar from "../components/themes/firstcart/Navbar";
+ import FirstCartFooter from "../components/themes/firstcart/Footer";
+ import FirstCartHomeLayout from "../components/themes/firstcart/HomeLayout";
+ import FirstCartContactFab from "../components/themes/firstcart/ContactFab";
+ import FirstCartProductCard from "../components/themes/firstcart/ProductCard";
+ import FirstCartCategoryBrowser from "../components/themes/firstcart/CategoryBrowser";
++import { normalizeThemeKey, DEFAULT_THEME_KEY } from "./themeKeys";
+ import SharedProductDetails from "../components/product-details/ProductDetailsClient";
+-import TerraProductDetails from "../components/themes/terra/ProductDetails";
++import ShopStartProductDetails from "../components/themes/shopstart/ProductDetails";
+ import FirstCartProductDetails from "../components/themes/firstcart/ProductDetails";
+ 
+ // Each entry is a full, independent component set for that storefront theme —
+-// completely different layout/markup per theme, not just recolored classic.
+-// A theme key with no registered components here falls back to "classic".
++// completely different layout/markup per theme, not just recolored opencart.
++// A theme key with no registered components here falls back to "opencart".
+ const THEMES = {
+-  classic: {
+-    Navbar: ClassicNavbar,
+-    Footer: ClassicFooter,
+-    HomeLayout: ClassicHomeLayout,
+-    ProductCard: ClassicProductCard,
++  // opencart = সুপার অ্যাডমিনের "OpenCart" থিম
++  opencart: {
++    Navbar: OpenCartNavbar,
++    Footer: OpenCartFooter,
++    HomeLayout: OpenCartHomeLayout,
++    ProductCard: OpenCartProductCard,
+     CategoryBrowser: SharedCategoryBrowser,
+     ProductDetails: SharedProductDetails,
+     mainClassName: "bg-[var(--theme-bg)]",
+   },
+-  terra: {
+-    Navbar: TerraNavbar,
+-    Footer: TerraFooter,
+-    HomeLayout: TerraHomeLayout,
+-    ContactFab: TerraContactFab,
+-    ProductCard: TerraProductCard,
++  // shopstart = সুপার অ্যাডমিনের "ShopStart" থিম
++  shopstart: {
++    Navbar: ShopStartNavbar,
++    Footer: ShopStartFooter,
++    HomeLayout: ShopStartHomeLayout,
++    ContactFab: ShopStartContactFab,
++    ProductCard: ShopStartProductCard,
+     CategoryBrowser: SharedCategoryBrowser,
+-    ProductDetails: TerraProductDetails,
++    ProductDetails: ShopStartProductDetails,
+     mainClassName: "bg-[var(--theme-bg)]",
+   },
++  // firstcart = সুপার অ্যাডমিনের "FirstCart" থিম
+   firstcart: {
+     Navbar: FirstCartNavbar,
+     Footer: FirstCartFooter,
+@@ -54,5 +58,5 @@ const THEMES = {
+ };
+ 
+ export function getTheme(themeKey) {
+-  return THEMES[themeKey] || THEMES.classic;
++  return THEMES[normalizeThemeKey(themeKey)] || THEMES[DEFAULT_THEME_KEY];
+ }
+diff --git a/frontend/lib/themeVars.js b/frontend/lib/themeVars.js
+index cfd0805..76ae1d3 100644
+--- a/frontend/lib/themeVars.js
++++ b/frontend/lib/themeVars.js
+@@ -17,6 +17,8 @@ const FONT_STACKS = {
+ // as a bracket pattern here, since Tailwind's content scanner reads this
+ // file's raw text too — a literal "[var(--theme-*)]" here was previously
+ // getting picked up and compiled as its own (invalid) CSS class).
++import { normalizeThemeKey } from "./themeKeys";
++
+ export function buildThemeVars(theme) {
+   const colors = theme?.colors || {};
+   const fonts = theme?.fonts || {};
+@@ -24,7 +26,7 @@ export function buildThemeVars(theme) {
+   // Terra ("Shop Start") আর FirstCart থিমে shared ProductCard-এর body সাদা +
+   // theme primary accent হিসেবে ব্যবহার হয়। Classic (OpenCart) থিম এগুলো unset
+   // রাখে, তাই card/পেজ নিজের built-in pink fallback-এ থাকে।
+-  const isWhiteLayout = theme?.baseLayout === "terra" || theme?.baseLayout === "firstcart";
++  const isWhiteLayout = ["shopstart", "firstcart"].includes(normalizeThemeKey(theme?.baseLayout));
+   const primary = colors.primary || "#ea580c";
+   const primaryDark = colors.primaryDark || "#c2410c";
+   const cardVars = isWhiteLayout
+diff --git a/frontend/src/app/shop/[shopSlug]/layout.js b/frontend/src/app/shop/[shopSlug]/layout.js
+index 8030a3d..0ae6754 100644
+--- a/frontend/src/app/shop/[shopSlug]/layout.js
++++ b/frontend/src/app/shop/[shopSlug]/layout.js
+@@ -10,8 +10,9 @@ import LoginNotice from "../../../../components/LoginNotice";
+ import PlatformLanding from "../../../../components/platform/PlatformLanding";
+ import { getProjectPageUrl } from "../../../../lib/platformProjects";
+ import PlatformLegalPage from "../../../../components/platform/PlatformLegalPage";
+-import { getShopInfo } from "../../../../lib/serverApi";
++import { getShopInfo, serverFetch } from "../../../../lib/serverApi";
+ import { getTheme } from "../../../../lib/themeRegistry";
++import { normalizeThemeKey } from "../../../../lib/themeKeys";
+ import { buildThemeVars } from "../../../../lib/themeVars";
+ import { DOMAIN_MODE_MARKER, shopBasePath } from "../../../../lib/shopMode";
+ import { toShortName } from "../../../../lib/manifest";
+@@ -281,6 +282,18 @@ export default async function ShopLayout({ children, params }) {
+   } = getTheme(shop.theme?.baseLayout);
+   const themeVars = buildThemeVars(shop.theme);
+ 
++  // classic Navbar-এর brand লোগো/নাম আগে শুধু hydrate-এর পরে client fetch দিয়ে আসত।
++  // এখানে সার্ভারেই (30s cached) এনে প্রথম HTML-এ বসানো হয়। ব্যর্থ হলে null → আগের মতো client fetch।
++  const usesOpenCartNavbar = normalizeThemeKey(shop.theme?.baseLayout) === "opencart";
++  const initialNavbar = usesOpenCartNavbar
++    ? await serverFetch("/navbar")
++        .then((d) => {
++          const brand = d?.brand || {};
++          return { ...d, brand: { ...brand, name: brand.name ?? "", logo: brand.logo ?? "" } };
++        })
++        .catch(() => null)
++    : null;
++
+   // ✅ custom-domain ভিজিটর এই routeSlug-এই আসে, শুধু middleware.js এটাকে
+   // DOMAIN_MODE_MARKER দিয়ে রিরাইট করে — সেই কেসে x-shop-slug পাঠানো ভুল
+   // (backend slug lookup fail করবে), তাই এখানে undefined রাখা হচ্ছে যাতে
+@@ -294,7 +307,7 @@ export default async function ShopLayout({ children, params }) {
+         <ShopSuspensionGuard shopSlug={userShopSlug} />
+         <LoginNotice />
+         <StorefrontChrome
+-          navbar={<Navbar />}
++          navbar={<Navbar initialNavbar={initialNavbar} />}
+           footer={<Footer />}
+           floatingActionButton={<ContactFab />}
+           mainClassName={mainClassName}
+diff --git a/super-admin/components/Plans.jsx b/super-admin/components/Plans.jsx
+index f8df3ce..9346218 100644
+--- a/super-admin/components/Plans.jsx
++++ b/super-admin/components/Plans.jsx
+@@ -133,7 +133,7 @@ const emptyForm = () => ({
+ const formFromPlan = (plan) => ({
+   name: plan.name || "",
+   tagline: plan.tagline || "",
+-  theme: plan.theme || "classic",
++  theme: plan.theme || "opencart",
+   isVisible: plan.isVisible !== false,
+   price: plan.price ?? 0,
+   originalPrice: plan.originalPrice ?? 0,
+diff --git a/super-admin/components/Shops.jsx b/super-admin/components/Shops.jsx
+index dc90ca7..a9ca485 100644
+--- a/super-admin/components/Shops.jsx
++++ b/super-admin/components/Shops.jsx
+@@ -639,7 +639,7 @@ export default function Shops() {
+             const domainInfo = getDomainStatusInfo(shop);
+             const DomainIcon = domainInfo.icon;
+             const effectiveTheme =
+-              shop.branding?.theme || getPlan(shop.plan)?.theme || "classic";
++              shop.branding?.theme || getPlan(shop.plan)?.theme || "opencart";
+             const themeIsOverridden = !!shop.branding?.theme;
+             const expiryInfo = getExpiryInfo(shop);
+ 
+diff --git a/super-admin/components/Themes.jsx b/super-admin/components/Themes.jsx
+index c25b2d7..9c3911c 100644
+--- a/super-admin/components/Themes.jsx
++++ b/super-admin/components/Themes.jsx
+@@ -13,8 +13,8 @@ import {
+ import Toast from "./Toast";
+ 
+ const BASE_LAYOUT_OPTIONS = [
+-  { value: "classic", label: "Classic" },
+-  { value: "terra", label: "ShopStart" },
++  { value: "opencart", label: "OpenCart" },
++  { value: "shopstart", label: "ShopStart" },
+   { value: "firstcart", label: "FirstCart" },
+ ];
+ 
+@@ -37,7 +37,7 @@ const COLOR_FIELDS = [
+ 
+ const emptyForm = () => ({
+   name: "",
+-  baseLayout: "classic",
++  baseLayout: "opencart",
+   colors: {
+     primary: "#db2777",
+     primaryDark: "#be185d",
+@@ -52,7 +52,7 @@ const emptyForm = () => ({
+ 
+ const formFromTheme = (theme) => ({
+   name: theme.name || "",
+-  baseLayout: theme.baseLayout || "classic",
++  baseLayout: theme.baseLayout || "opencart",
+   colors: { ...emptyForm().colors, ...(theme.colors || {}) },
+   fonts: { ...emptyForm().fonts, ...(theme.fonts || {}) },
+ });
+@@ -212,7 +212,7 @@ export default function Themes() {
+           </h1>
+           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
+             নিজের রং/ফন্ট দিয়ে নতুন থিম তৈরি করুন — এগুলো Plans ও Shops পেজে বেছে নেওয়া যাবে।
+-            প্রতিটা থিম আগে থেকে বানানো ৩টা লেআউট টেমপ্লেটের (Classic/ShopStart/FirstCart) একটার উপর বসে।
++            প্রতিটা থিম আগে থেকে বানানো ৩টা লেআউট টেমপ্লেটের (OpenCart/ShopStart/FirstCart) একটার উপর বসে।
+           </p>
+         </div>
+ 

@@ -58,7 +58,7 @@ const CartItem = memo(
           className="relative w-14 h-14 flex-shrink-0"
         >
           <Image loader={cloudinaryLoader}
-            src={p.image || "/no-image.png"}
+            src={p.image || "/no-image.svg"}
             alt={p.name || "Product"}
             fill
             sizes="56px"
@@ -245,7 +245,7 @@ export default function CartPage() {
           p.image ||
           (Array.isArray(p.images) && p.images.length > 0
             ? p.images[0]
-            : "/no-image.png");
+            : "/no-image.svg");
 
         return {
           ...p,

@@ -54,7 +54,7 @@ const FOOTER_LINK =
 // Terra Prestige: white footer with a orange hairline rule on top — same
 // /api/footer data contract as the other themes. Three clean columns (brand,
 // quick links, contact), outlined social icons, restrained bottom bar.
-export default function TerraFooter() {
+export default function ShopStartFooter() {
   const { base } = useShopPath();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);

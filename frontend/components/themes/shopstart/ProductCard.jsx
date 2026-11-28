@@ -14,7 +14,7 @@ import useShopPath from "../../../hooks/useShopPath";
 // Terra Prestige: refined card — portrait image, hairline ring that turns gold
 // on hover, ribbon discount tag, sentence-case "Add to cart" button. Same
 // data/cart/wishlist/live-stock logic as classic.
-const TerraProductCard = memo(({ product, priority = false }) => {
+const ShopStartProductCard = memo(({ product, priority = false }) => {
   const { cart, updateCart, wishlist, toggleWishlist } = useCartUtils();
   const { base } = useShopPath();
   const router = useRouter();
@@ -67,7 +67,7 @@ const TerraProductCard = memo(({ product, priority = false }) => {
     if (product?.image && product.image.startsWith("http"))
       return product.image;
     if (product?.images?.length > 0) return product.images[0];
-    return "/no-image.png";
+    return "/no-image.svg";
   }, [product, defaultColor]);
 
   // ✅ Buy now: কার্টে না থাকলে ১টা যোগ করে সরাসরি checkout এ (product details পেজের মতোই)
@@ -103,7 +103,7 @@ const TerraProductCard = memo(({ product, priority = false }) => {
           src={mainImage}
           alt={product?.name || "Product"}
           fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 20vw"
           priority={priority}
           loading={priority ? "eager" : "lazy"}
           className={`object-cover transition-transform duration-700 group-hover:scale-105 ${
@@ -203,6 +203,6 @@ const TerraProductCard = memo(({ product, priority = false }) => {
   );
 });
 
-TerraProductCard.displayName = "TerraProductCard";
+ShopStartProductCard.displayName = "ShopStartProductCard";
 
-export default TerraProductCard;
+export default ShopStartProductCard;

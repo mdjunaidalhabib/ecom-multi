@@ -10,8 +10,7 @@ import CategorySidebar from "../../home/CategorySidebar";
 export default function ClassicHomeLayout({ products, categories, badges, slides }) {
   return (
     <section className="bg-[var(--theme-bg)]">
-      {/* মোবাইলে navbar আর slider-এর মাঝে একটু gap (আগে mt ছিল না, লেগে থাকত) */}
-      <div className="max-container mt-3 md:mt-2">
+      <div className="max-container px-0 sm:px-5 md:px-10 lg:px-14 xl:px-20 2xl:px-4">
         {/*
           ✅ lg:aspect-[4/1] + overflow-hidden — এই row-এর height সবসময়
           slider-এর নিজের aspect-[3/1] অনুযায়ীই fix থাকবে (sidebar-এর
@@ -21,10 +20,10 @@ export default function ClassicHomeLayout({ products, categories, badges, slides
           দেখা যাবে।
         */}
         <div className="lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch lg:aspect-[4/1] lg:overflow-hidden">
-          <div className="lg:col-span-3 lg:h-full lg:min-h-0">
+          <div className="lg:mt-3 lg:col-span-3 lg:h-full lg:min-h-0">
             <CategorySidebar categories={categories} />
           </div>
-          <div className="lg:col-span-9 lg:h-full lg:min-h-0">
+          <div className="relative z-0 lg:col-span-9 lg:h-full lg:min-h-0">
             <ImageSlider images={slides} bare />
           </div>
         </div>

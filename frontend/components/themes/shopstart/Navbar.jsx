@@ -29,7 +29,7 @@ const NAV_LINKS = [
 // hairline rule, monogram brand mark, understated uppercase links and
 // theme-primary accents for active states. Reuses the same functional
 // widgets as the other themes.
-export default function TerraNavbar() {
+export default function ShopStartNavbar() {
   const [navbar, setNavbar] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);

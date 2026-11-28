@@ -13,8 +13,8 @@ import {
 import Toast from "./Toast";
 
 const BASE_LAYOUT_OPTIONS = [
-  { value: "classic", label: "Classic" },
-  { value: "terra", label: "ShopStart" },
+  { value: "opencart", label: "OpenCart" },
+  { value: "shopstart", label: "ShopStart" },
   { value: "firstcart", label: "FirstCart" },
 ];
 
@@ -37,7 +37,7 @@ const COLOR_FIELDS = [
 
 const emptyForm = () => ({
   name: "",
-  baseLayout: "classic",
+  baseLayout: "opencart",
   colors: {
     primary: "#db2777",
     primaryDark: "#be185d",
@@ -52,7 +52,7 @@ const emptyForm = () => ({
 
 const formFromTheme = (theme) => ({
   name: theme.name || "",
-  baseLayout: theme.baseLayout || "classic",
+  baseLayout: theme.baseLayout || "opencart",
   colors: { ...emptyForm().colors, ...(theme.colors || {}) },
   fonts: { ...emptyForm().fonts, ...(theme.fonts || {}) },
 });
@@ -212,7 +212,7 @@ export default function Themes() {
           </h1>
           <p className="mt-1 text-sm text-gray-500 dark:text-slate-400">
             নিজের রং/ফন্ট দিয়ে নতুন থিম তৈরি করুন — এগুলো Plans ও Shops পেজে বেছে নেওয়া যাবে।
-            প্রতিটা থিম আগে থেকে বানানো ৩টা লেআউট টেমপ্লেটের (Classic/ShopStart/FirstCart) একটার উপর বসে।
+            প্রতিটা থিম আগে থেকে বানানো ৩টা লেআউট টেমপ্লেটের (OpenCart/ShopStart/FirstCart) একটার উপর বসে।
           </p>
         </div>
 

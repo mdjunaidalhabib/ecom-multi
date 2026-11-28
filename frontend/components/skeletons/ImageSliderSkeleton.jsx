@@ -4,9 +4,10 @@ import React from "react";
 export default function ImageSliderSkeleton({
   ratioClass = "h-56 sm:h-72 md:h-96",
   showDots = true,
+  bare = false,
 }) {
   return (
-    <section className="max-container relative py-4">
+    <section className={bare ? "relative" : "max-container relative py-4"}>
       {/* main skeleton box */}
       <div
         className={`relative w-full ${ratioClass} bg-gray-200 rounded-2xl overflow-hidden`}

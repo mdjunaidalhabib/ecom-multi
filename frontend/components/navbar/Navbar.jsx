@@ -36,8 +36,10 @@ const topBar = { open: { rotate: 45, y: 10 }, closed: { rotate: 0, y: 0 } };
 const middleBar = { open: { opacity: 0 }, closed: { opacity: 1 } };
 const bottomBar = { open: { rotate: -45, y: -7 }, closed: { rotate: 0, y: 0 } };
 
-export default function Navbar() {
-  const [navbar, setNavbar] = useState(null);
+// initialNavbar: shop layout (server) থেকে আসা /navbar রেসপন্স — থাকলে brand লোগো/নাম
+// প্রথম HTML-এই থাকে, hydrate + client fetch-এর জন্য অপেক্ষা করতে হয় না।
+export default function Navbar({ initialNavbar = null }) {
+  const [navbar, setNavbar] = useState(initialNavbar);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [imgError, setImgError] = useState(false);

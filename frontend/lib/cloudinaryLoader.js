@@ -20,9 +20,12 @@
 export default function cloudinaryLoader({ src, width }) {
   if (!src) return src;
 
-  // Cloudinary URL না হলে touch করি না — as-is চলে যাবে।
+  // Keep the width in non-Cloudinary URLs too. Next.js checks that a custom
+  // loader uses its width argument, and query strings are ignored by static
+  // asset servers and the public R2 bucket.
   if (!src.includes("res.cloudinary.com") || !src.includes("/upload/")) {
-    return src;
+    const separator = src.includes("?") ? "&" : "?";
+    return `${src}${separator}width=${width}`;
   }
 
   const [prefix, rest] = src.split("/upload/");

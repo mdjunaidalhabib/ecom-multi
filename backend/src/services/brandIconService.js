@@ -19,9 +19,8 @@ export const FAVICON_SIZE = 64;
 export const PWA_ICON_SIZES = [192, 512];
 
 // আইকনের প্রতি পাশে কত অংশ ফাঁকা থাকবে (maskable safe-zone এর জন্য)।
-const PWA_ICON_PADDING_RATIO = 0.1;
-
-const WHITE = { r: 255, g: 255, b: 255, alpha: 1 };
+const PWA_ICON_PADDING_RATIO = 0.04;
+const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
 
 /**
  * @param {Buffer|string} source - image buffer অথবা local file path
@@ -33,13 +32,13 @@ async function renderPwaIcon(source, size) {
   const resized = await sharp(source)
     .resize(inner, inner, {
       fit: "contain",
-      background: { r: 255, g: 255, b: 255, alpha: 0 },
+      background: TRANSPARENT,
     })
     .png()
     .toBuffer();
 
   return sharp({
-    create: { width: size, height: size, channels: 4, background: WHITE },
+    create: { width: size, height: size, channels: 4, background: TRANSPARENT },
   })
     .composite([{ input: resized, gravity: "center" }])
     .png()

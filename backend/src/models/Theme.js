@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 // ✅ Theme — super-admin এখান থেকে "থিম প্রিসেট" তৈরি/এডিট/ডিলিট করে
 // (দেখুন controllers/shop/themes.admin.controller.js)। প্রতিটা প্রিসেট
 // একটা `baseLayout` (এখনো কোডে লেখা ২টা structural component সেট —
-// classic/terra, দেখুন frontend/lib/themeRegistry.js) বেছে নিয়ে
+// opencart/shopstart/firstcart, দেখুন frontend/lib/themeRegistry.js) বেছে নিয়ে
 // তার উপর নিজস্ব color/font বসায়। Plan.theme এবং Shop.branding.theme
 // দুটোই এই মডেলের `key` ফিল্ডকে reference করে (foreign key না, প্লেইন
 // স্ট্রিং — Plan.js-এর মতোই কারণে, দেখুন সেই ফাইলের কমেন্ট)।
@@ -43,7 +43,7 @@ const themeSchema = new mongoose.Schema(
     // কোন structural component সেট (Navbar/Footer/HomeLayout) রেন্ডার হবে
     baseLayout: {
       type: String,
-      enum: ["classic", "terra", "firstcart"],
+      enum: ["opencart", "shopstart", "firstcart"],
       required: true,
     },
 
@@ -69,11 +69,13 @@ export default Theme;
 // key গুলো ইচ্ছাকৃতভাবে পুরনো Plan.theme/Shop.branding.theme এনাম ভ্যালুর
 // (classic/terra) সাথে হুবহু মিলিয়ে রাখা হয়েছে, তাই কোনো ডেটা
 // মাইগ্রেশন ছাড়াই আগের সব শপ/প্ল্যান এই নতুন কালেকশনের মধ্য দিয়ে resolve হয়।
+// key/baseLayout ডেটাবেসে সেভ থাকে (Plan.theme ও Shop.branding.theme এই key-কে পয়েন্ট করে)।
+// পুরনো "classic"/"terra" থেকে নতুন নামে নেওয়া হয়েছে — দেখুন migrations/renameThemeKeys.js
 const SEED_THEMES = [
   {
-    key: "classic",
+    key: "opencart",
     name: "OpenCart",
-    baseLayout: "classic",
+    baseLayout: "opencart",
     isSystem: true,
     colors: {
       primary: "#db2777",
@@ -87,9 +89,9 @@ const SEED_THEMES = [
     fonts: { heading: "default", body: "default" },
   },
   {
-    key: "terra",
+    key: "shopstart",
     name: "ShopStart",
-    baseLayout: "terra",
+    baseLayout: "shopstart",
     isSystem: true,
     // ✅ Vivid orange on white with a warm charcoal secondary — bold, energetic storefront feel
     colors: {

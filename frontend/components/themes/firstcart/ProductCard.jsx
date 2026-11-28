@@ -74,7 +74,7 @@ const FirstCartProductCard = memo(({ product, priority = false }) => {
     if (product?.image && product.image.startsWith("http"))
       return product.image;
     if (product?.images?.length > 0) return product.images[0];
-    return "/no-image.png";
+    return "/no-image.svg";
   }, [product, defaultColor]);
 
   // Buy now: কার্টে না থাকলে ১টা যোগ করে সরাসরি checkout এ (product details পেজের মতোই)

@@ -18,7 +18,7 @@ export const getMyFeatures = async (req, res) => {
 
     const features = await getPlanFeatures(shop.plan);
     const planDoc = await Plan.findOne({ key: shop.plan });
-    const planDefaultTheme = planDoc?.theme || "classic";
+    const planDefaultTheme = planDoc?.theme || "opencart";
     const themeOverride = shop.branding?.theme || "";
     const effectiveThemeKey = themeOverride || planDefaultTheme;
     const themeDoc = await Theme.findOne({ key: effectiveThemeKey });

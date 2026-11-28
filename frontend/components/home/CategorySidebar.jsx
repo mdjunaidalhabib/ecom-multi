@@ -35,7 +35,7 @@ export default function CategorySidebar({ categories = [] }) {
             <div className="relative w-6 h-6 shrink-0 overflow-hidden rounded">
               <Image
                 loader={cloudinaryLoader}
-                src={cat.image || "/no-image.png"}
+                src={cat.image || "/no-image.svg"}
                 alt={cat.name}
                 fill
                 sizes="24px"

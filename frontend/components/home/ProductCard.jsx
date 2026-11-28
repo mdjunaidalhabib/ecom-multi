@@ -1,6 +1,6 @@
 "use client";
 
-import React, { memo, useMemo } from "react";
+import React, { memo, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
@@ -19,6 +19,7 @@ import useShopPath from "../../hooks/useShopPath";
 const ProductCard = memo(({ product, priority = false }) => {
   const { cart, updateCart, wishlist, toggleWishlist } = useCartUtils();
   const { base } = useShopPath();
+  const [failedImage, setFailedImage] = useState(null);
 
   const productId = product?._id;
 
@@ -82,12 +83,15 @@ const ProductCard = memo(({ product, priority = false }) => {
   const isOutOfStock = totalStock <= 0 || isSoldOut;
 
   const mainImage = useMemo(() => {
-    if (defaultColor?.images?.length > 0) return defaultColor.images[0];
-    if (product?.image && product.image.startsWith("http"))
-      return product.image;
-    if (product?.images?.length > 0) return product.images[0];
-    return "/no-image.png";
+    if (defaultColor?.images?.[0]) return defaultColor.images[0];
+    if (product?.image) return product.image;
+    if (product?.images?.[0]) return product.images[0];
+    return "/no-image.svg";
   }, [product, defaultColor]);
+
+  // Some products in category feeds contain stale or malformed image URLs.
+  // Keep the card layout intact and show the local fallback when that URL fails.
+  const imageFailed = failedImage === mainImage;
 
   return (
     <div
@@ -123,13 +127,16 @@ const ProductCard = memo(({ product, priority = false }) => {
         </div>
 
         <Image loader={cloudinaryLoader}
-          src={mainImage}
+          src={imageFailed ? "/no-image.svg" : mainImage}
           alt={product?.name || "Product"}
           fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          sizes="(max-width: 640px) 48vw, (max-width: 1024px) 33vw, 20vw"
           priority={priority}
           loading={priority ? "eager" : "lazy"}
           className="object-cover rounded-lg transition-transform duration-500 group-hover:scale-105"
+          onError={() => {
+            setFailedImage(mainImage);
+          }}
         />
       </Link>
 

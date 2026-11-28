@@ -144,7 +144,7 @@ export const createPlan = async (req, res) => {
       name: trimmedName,
       tagline: tagline ? String(tagline).trim().slice(0, 200) : "",
       order: (lastPlan?.order ?? -1) + 1,
-      theme: theme || "classic",
+      theme: theme || "opencart",
       isVisible: isVisible !== false,
       ...parsedPricing,
       features: { fullStorefront: true, ...parseFeatures(features) },
