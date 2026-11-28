@@ -28,6 +28,10 @@ const TRANSPARENT = { r: 0, g: 0, b: 0, alpha: 0 };
  */
 async function renderPwaIcon(source, size) {
   const inner = Math.round(size * (1 - PWA_ICON_PADDING_RATIO * 2));
+  // Android launchers can show transparent pixels as white. Use the logo's
+  // dominant color behind it so transparent corners blend into the branding.
+  const { dominant } = await sharp(source).stats();
+  const background = { ...dominant, alpha: 1 };
 
   const resized = await sharp(source)
     .resize(inner, inner, {
@@ -38,7 +42,7 @@ async function renderPwaIcon(source, size) {
     .toBuffer();
 
   return sharp({
-    create: { width: size, height: size, channels: 4, background: TRANSPARENT },
+    create: { width: size, height: size, channels: 4, background },
   })
     .composite([{ input: resized, gravity: "center" }])
     .png()

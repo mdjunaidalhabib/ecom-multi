@@ -118,7 +118,7 @@ export default function ShopStartNavbar() {
               <img
                 src={navbar.brand.logo}
                 alt={brandName || "Brand"}
-                className="h-10 w-auto max-w-[130px] shrink-0 object-contain md:h-12 md:max-w-[180px]"
+                className="h-8 w-8 rounded-lg object-cover ring-2 ring-[var(--theme-primary)]/20 md:h-10 md:w-10"
                 onError={() => setImgError(true)}
               />
             ) : (

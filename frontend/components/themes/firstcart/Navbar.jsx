@@ -133,7 +133,7 @@ export default function FirstCartNavbar() {
       <img
         src={navbar.brand.logo}
         alt={brandName || "Brand"}
-        className="h-10 w-auto max-w-[130px] shrink-0 object-contain md:h-12 md:max-w-[180px]"
+        className={`${size} shrink-0 rounded-xl object-cover`}
         onError={() => setImgError(true)}
       />
     ) : (
