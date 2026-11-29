@@ -178,9 +178,9 @@ function ProductGrid({ products }) {
       initial="hidden"
       animate="show"
     >
-      {products.map((prod) => (
+      {products.map((prod, index) => (
         <motion.div key={prod._id} variants={item}>
-          <ProductCard product={prod} />
+          <ProductCard product={prod} priority={index < 2} />
         </motion.div>
       ))}
     </motion.div>
@@ -587,23 +587,29 @@ export default function CategoryTabsSection({
 
                     {catProducts.length <= 2 ? (
                       <div className="flex flex-wrap gap-2 sm:gap-3">
-                        {catProducts.map((prod) => (
+                        {catProducts.map((prod, productIndex) => (
                           <div
                             key={prod._id}
                             className="w-[44%] md:w-[19%] flex-shrink-0"
                           >
-                            <ProductCard product={prod} />
+                            <ProductCard
+                              product={prod}
+                              priority={catIndex === 0 && productIndex < 2}
+                            />
                           </div>
                         ))}
                       </div>
                     ) : (
                       <HorizontalScrollRow>
-                        {catProducts.map((prod) => (
+                        {catProducts.map((prod, productIndex) => (
                           <div
                             key={prod._id}
                             className="w-[calc((100%-1rem)/2.1)] md:w-[19%] flex-shrink-0"
                           >
-                            <ProductCard product={prod} />
+                            <ProductCard
+                              product={prod}
+                              priority={catIndex === 0 && productIndex < 2}
+                            />
                           </div>
                         ))}
                       </HorizontalScrollRow>
