@@ -17,6 +17,7 @@ import {
   TUTORIAL_SECTIONS,
   sectionLabel,
   youtubeThumb,
+  youtubeEmbed,
   extractYouTubeId,
 } from "../lib/tutorialSections";
 
@@ -48,6 +49,7 @@ export default function Tutorials() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [playingId, setPlayingId] = useState(null);
 
   const [modal, setModal] = useState(null); // { mode: "create" | "edit", tutorial? }
   const [form, setForm] = useState(emptyForm());
@@ -194,8 +196,8 @@ export default function Tutorials() {
   }
 
   return (
-    <div className="p-3 sm:p-6">
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0 p-3 sm:p-6">
+      <div className="mb-5 flex min-w-0 flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-rose-600 dark:text-rose-400">
             <GraduationCap size={20} />
@@ -212,7 +214,7 @@ export default function Tutorials() {
 
         <button
           onClick={openCreate}
-          className="flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-rose-700 active:scale-[0.98]"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow hover:bg-rose-700 active:scale-[0.98] sm:w-auto"
         >
           <Plus size={16} /> নতুন টিউটোরিয়াল
         </button>
@@ -252,37 +254,49 @@ export default function Tutorials() {
             : "এই সেকশনে কোনো টিউটোরিয়াল নেই।"}
         </div>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
           {visible.map((t) => (
             <div
               key={t._id}
               className="flex flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-sm ring-1 ring-gray-200 dark:ring-slate-700"
             >
-              <a
-                href={t.youtubeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group relative block aspect-video bg-slate-200 dark:bg-slate-800"
-                title="YouTube-এ খুলুন"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={youtubeThumb(t.videoId)}
-                  alt=""
-                  loading="lazy"
-                  className={`h-full w-full object-cover ${t.isPublished ? "" : "opacity-50 grayscale"}`}
-                />
-                <span className="absolute inset-0 flex items-center justify-center">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-rose-600 shadow-lg transition group-hover:scale-110">
-                    <Play size={18} className="ml-0.5" fill="currentColor" />
-                  </span>
-                </span>
+              <div className="relative aspect-video w-full bg-slate-200 dark:bg-slate-800">
+                {playingId === t._id ? (
+                  <iframe
+                    src={youtubeEmbed(t.videoId)}
+                    title={t.title}
+                    className="absolute inset-0 h-full w-full"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setPlayingId(t._id)}
+                    className="group absolute inset-0 block h-full w-full"
+                    aria-label={`Play ${t.title}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={youtubeThumb(t.videoId)}
+                      alt=""
+                      loading="lazy"
+                      className={`h-full w-full object-cover ${t.isPublished ? "" : "opacity-50 grayscale"}`}
+                    />
+                    <span className="absolute inset-0 flex items-center justify-center">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-rose-600 shadow-lg transition group-hover:scale-110">
+                        <Play size={18} className="ml-0.5" fill="currentColor" />
+                      </span>
+                    </span>
+                  </button>
+                )}
                 {!t.isPublished && (
-                  <span className="absolute left-2 top-2 rounded-full bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-slate-800/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                     Draft
                   </span>
                 )}
-              </a>
+              </div>
 
               <div className="flex flex-1 flex-col gap-1.5 p-4">
                 <span className="w-fit rounded-full bg-rose-50 dark:bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
