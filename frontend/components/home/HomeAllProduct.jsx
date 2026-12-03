@@ -6,7 +6,7 @@ import ProductCard from "./ProductCard";
 import ProductCardSkeleton from "../skeletons/ProductCardSkeleton";
 import { apiFetch } from "../../utils/api";
 import { motion, AnimatePresence } from "framer-motion";
-import Image from "next/image";
+import Image from "../../components/SmartImage";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
 import OfferBadges from "./OfferBadges";
 import { ArrowRight } from "lucide-react";

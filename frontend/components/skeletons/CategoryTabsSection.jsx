@@ -6,7 +6,7 @@ import ProductCardSkeleton from "./ProductCardSkeleton";
 import CategoryNavSkeleton from "./CategoryNavSkeleton";
 import { apiFetch } from "../../utils/api";
 import { motion } from "framer-motion";
-import Image from "next/image";
+import Image from "../../components/SmartImage";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
 import OfferBadges from "./OfferBadges";
 import { ChevronLeft, ChevronRight, ArrowRight, ChevronUp } from "lucide-react";

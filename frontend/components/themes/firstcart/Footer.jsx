@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import Image from "../../../components/SmartImage";
 import { useEffect, useState } from "react";
 import cloudinaryLoader from "../../../lib/cloudinaryLoader";
 import FooterSkeleton from "../../skeletons/FooterSkeleton";

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import Image from "../../components/SmartImage";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
 
 // ✅ শুধু http(s):// বা relative path (/...) অনুমোদিত — javascript: এর মতো unsafe scheme href-এ বসতে দেওয়া হয় না

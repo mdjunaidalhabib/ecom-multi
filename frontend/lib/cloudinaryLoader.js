@@ -17,8 +17,19 @@
  * অন্য কোনো host (Google avatar, backend /uploads/**, local /public assets) হলে
  * URL অপরিবর্তিত রেখে দেওয়া হয় — Next কোনো re-processing করে না, as-is serve হয়।
  */
+// 🔥 FIX (ভিড়ের সময় কিছু product ছবি হারিয়ে যাওয়া): Cloudflare-এর
+// `pub-<hash>.r2.dev` ঠিকানা শুধু development-এর জন্য — এটা rate-limited, আর
+// কোনো CDN cache নেই, তাই বেশি ভিজিটর এলে কিছু ছবির request আটকে দেয়। R2
+// bucket-এ একটা custom domain (যেমন https://cdn.example.com) যুক্ত করে
+// NEXT_PUBLIC_R2_CDN_URL-এ সেটা দিলে DB-তে থাকা পুরনো r2.dev URL গুলোও এখানে
+// সেই domain-এ বদলে যায় — কোনো DB migration লাগে না। (build-time variable)
+const R2_DEV_ORIGIN_RE = /^https?:\/\/pub-[a-z0-9]+\.r2\.dev(?=\/)/i;
+const R2_CDN_URL = (process.env.NEXT_PUBLIC_R2_CDN_URL || "").trim().replace(/\/+$/, "");
+
 export default function cloudinaryLoader({ src, width }) {
   if (!src) return src;
+
+  if (R2_CDN_URL) src = src.replace(R2_DEV_ORIGIN_RE, R2_CDN_URL);
 
   // Keep the width in non-Cloudinary URLs too. Next.js checks that a custom
   // loader uses its width argument, and query strings are ignored by static

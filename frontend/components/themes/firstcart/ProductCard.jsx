@@ -2,7 +2,7 @@
 
 import React, { memo, useMemo } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "../../../components/SmartImage";
 import { useRouter } from "next/navigation";
 import cloudinaryLoader from "../../../lib/cloudinaryLoader";
 import {

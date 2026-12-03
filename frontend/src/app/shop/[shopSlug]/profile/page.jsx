@@ -1,7 +1,7 @@
 "use client";
 
 import { useUser } from "../../../../../context/UserContext";
-import Image from "next/image";
+import Image from "../../../../../components/SmartImage";
 import cloudinaryLoader from "../../../../../lib/cloudinaryLoader";
 import { FaUser } from "react-icons/fa";
 import { useEffect, useMemo, useRef, useState } from "react";

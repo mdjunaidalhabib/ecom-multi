@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "../../components/SmartImage";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
 import { FaUser } from "react-icons/fa";
 import { motion, AnimatePresence } from "framer-motion";

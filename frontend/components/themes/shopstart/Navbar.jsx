@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "../../../components/SmartImage";
 import cloudinaryLoader from "../../../lib/cloudinaryLoader";
 import { FaBars, FaTimes, FaSearch, FaHome, FaThLarge, FaUser } from "react-icons/fa";
 import { Heart, ShoppingCart, LogIn, UserPlus, LogOut, ClipboardList, ChevronRight } from "lucide-react";

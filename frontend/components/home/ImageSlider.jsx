@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import Image from "../../components/SmartImage";
 import cloudinaryLoader from "../../lib/cloudinaryLoader";
 import Link from "next/link";
 import axios from "axios";
