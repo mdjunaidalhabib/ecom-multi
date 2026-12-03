@@ -5,6 +5,7 @@ import passport from "passport";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import compression from "compression";
+import crypto from "crypto";
 
 import dbConnect from "./src/lib/db.js";
 import { configurePassport } from "./src/auth/passport.js";
@@ -65,7 +66,7 @@ if (missingEnv.length) {
 //   ৩) admin panel-এর স্বাভাবিক ব্যবহারে (অনেকগুলো ছোট API কল + পোলিং)
 //      যথেষ্ট headroom দিতে limit ৩০০ থেকে বাড়িয়ে ১২০০/১৫মিনিট করা হলো।
 const rateLimitStore = new Map();
-const RATE_LIMIT_CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const RATE_LIMIT_CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minute
 
 // এই path গুলোতে rate limit কখনো প্রযোজ্য হবে না — সেশন সবসময় pull/kill
 // করা যাওয়া উচিত, ভুল করে "silently locked out" অবস্থা যেন তৈরি না হয়।
@@ -77,7 +78,48 @@ const RATE_LIMIT_EXEMPT_PATHS = new Set([
   "/admin/me",
 ]);
 
-const rateLimit = ({ windowMs = 15 * 60 * 1000, limit = 1200 } = {}) => {
+// 🔥 FIX (বেশি ভিজিটর এলে সব শপে একসাথে "500 সার্ভারে কিছু সমস্যা হয়েছে"):
+// আগে প্রতি IP-তে ১৫ মিনিটে ১২০০ request-এর একটাই bucket ছিল। বাংলাদেশের
+// মোবাইল অপারেটররা (GP/Robi/Banglalink) CGNAT ব্যবহার করে — হাজারো কাস্টমার
+// একই public IP শেয়ার করে, আর প্রতিটা পেজ ভিউ storefront SSR + client মিলিয়ে
+// ১০-২০টা request খরচ করে। অ্যাড/ভিড়ের সময় সেই shared bucket দ্রুত ভরে যেত →
+// /shop-info 429 → frontend layout 500 দেখাত, এবং পুরো ১৫ মিনিট ধরে সেই
+// IP-এর সব ভিজিটরের জন্য সাইট "ডাউন" থাকত। সমাধান:
+//   ১) Frontend সার্ভারের SSR fetch গুলো গোপন INTERNAL_API_KEY header দিয়ে
+//      নিজেকে প্রমাণ করে → global limiter থেকে মুক্ত (frontend নিজেই Next
+//      data cache দিয়ে backend-কে রক্ষা করে)। key না মিললে সাধারণ নিয়ম।
+//   ২) Window ১৫ মিনিট → ১ মিনিট: limit লাগলেও এক মিনিটের মধ্যে নিজে সেরে যায়।
+//   ৩) Read (GET) আর write (POST/PUT/…) আলাদা bucket — ক্যাটালগ ব্রাউজিং
+//      উদার, write/spam কড়া। সব মান env দিয়ে বদলানো যায়।
+//   ৪) 429-এ Retry-After header।
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const readEnvInt = (name, fallback) => {
+  const n = Number.parseInt(process.env[name] || "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+const RATE_LIMITS = {
+  read: readEnvInt("RATE_LIMIT_READ_PER_MIN", 600),
+  write: readEnvInt("RATE_LIMIT_WRITE_PER_MIN", 120),
+  session: readEnvInt("RATE_LIMIT_SESSION_PER_MIN", 600),
+};
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const INTERNAL_API_KEY = process.env.INTERNAL_API_KEY || "";
+if (isProd && !INTERNAL_API_KEY) {
+  console.warn(
+    "⚠️ INTERNAL_API_KEY সেট করা নেই — frontend SSR request গুলো ভিজিটর IP-এর rate limit-এ গোনা হবে। backend ও frontend দুই জায়গাতেই একই মান দিন।"
+  );
+}
+const isTrustedInternalRequest = (req) => {
+  if (!INTERNAL_API_KEY) return false;
+  const provided = req.headers["x-internal-key"];
+  if (typeof provided !== "string" || !provided) return false;
+  const a = Buffer.from(provided);
+  const b = Buffer.from(INTERNAL_API_KEY);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+const rateLimit = () => {
   const cleanupTimer = setInterval(() => {
     const now = Date.now();
     for (const [key, entry] of rateLimitStore.entries()) {
@@ -92,6 +134,11 @@ const rateLimit = ({ windowMs = 15 * 60 * 1000, limit = 1200 } = {}) => {
       return next();
     }
 
+    // frontend সার্ভারের নিজের SSR fetch — ভিজিটরের quota থেকে খরচ হবে না।
+    if (isTrustedInternalRequest(req)) {
+      return next();
+    }
+
     // লগইন করা থাকলে per-admin-session key (cookie), নাহলে per-IP fallback —
     // যাতে একই IP/office-এর ভিন্ন ভিন্ন admin/staff একে অপরের quota শেয়ার না
     // করে ("x-forwarded-for" এ প্রক্সি চেইনে একাধিক IP কমা দিয়ে আসতে পারে,
@@ -101,23 +148,34 @@ const rateLimit = ({ windowMs = 15 * 60 * 1000, limit = 1200 } = {}) => {
       ?.trim();
     const ip = req.ip || forwardedIp || "unknown";
     const sessionToken = req.cookies?.admin_token || req.cookies?.super_admin_token;
-    const key = sessionToken ? `session:${sessionToken}` : `ip:${ip}`;
 
-    const now = Date.now();
-    const current = rateLimitStore.get(key) || { count: 0, resetAt: now + windowMs };
-
-    if (current.resetAt <= now) {
-      current.count = 0;
-      current.resetAt = now + windowMs;
+    let key;
+    let limit;
+    if (sessionToken) {
+      key = `session:${sessionToken}`;
+      limit = RATE_LIMITS.session;
+    } else if (READ_METHODS.has(req.method)) {
+      key = `ip:${ip}:read`;
+      limit = RATE_LIMITS.read;
+    } else {
+      key = `ip:${ip}:write`;
+      limit = RATE_LIMITS.write;
     }
 
+    const now = Date.now();
+    let current = rateLimitStore.get(key);
+    if (!current || current.resetAt <= now) {
+      current = { count: 0, resetAt: now + RATE_LIMIT_WINDOW_MS };
+      rateLimitStore.set(key, current);
+    }
     current.count += 1;
-    rateLimitStore.set(key, current);
 
     res.setHeader("X-RateLimit-Limit", String(limit));
     res.setHeader("X-RateLimit-Remaining", String(Math.max(0, limit - current.count)));
 
     if (current.count > limit) {
+      const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+      res.setHeader("Retry-After", String(retryAfterSec));
       return res.status(429).json({ message: "Too many requests. Please try again later." });
     }
 

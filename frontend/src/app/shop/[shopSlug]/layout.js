@@ -10,7 +10,7 @@ import LoginNotice from "../../../../components/LoginNotice";
 import PlatformLanding from "../../../../components/platform/PlatformLanding";
 import { getProjectPageUrl } from "../../../../lib/platformProjects";
 import PlatformLegalPage from "../../../../components/platform/PlatformLegalPage";
-import { getShopInfo, serverFetch } from "../../../../lib/serverApi";
+import { getShopInfo, serverFetch, isTransientApiError } from "../../../../lib/serverApi";
 import { getTheme } from "../../../../lib/themeRegistry";
 import { normalizeThemeKey } from "../../../../lib/themeKeys";
 import { buildThemeVars } from "../../../../lib/themeVars";
@@ -42,27 +42,16 @@ const PLATFORM_THEME_COLOR = "#f472b6";
 // backend-এর নিশ্চিত "শপ নেই/অনুমোদিত নয়" উত্তর (4xx, 429 বাদে) হলেই shop=null;
 // সাময়িক error হলে একবার retry, তারপরও ব্যর্থ হলে throw — src/app/error.js
 // "আবার চেষ্টা করুন" দেখায়, ভুল করে landing নয়।
-function isTransientError(err) {
-  const status = err?.status;
-  return !status || status === 429 || status >= 500;
-}
-
+// (backoff সহ retry + শেষ সফল উত্তর দিয়ে stale-if-error এখন getShopInfo()-এর
+// ভেতরেই — lib/serverApi.js। এখানে আসা মানে সত্যিই কোনো উপায় ছিল না।)
 async function getShop() {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return { shop: await getShopInfo(), suspended: false };
-    } catch (err) {
-      if (isTransientError(err)) {
-        if (attempt < 1) {
-          await new Promise((r) => setTimeout(r, 300));
-          continue;
-        }
-        throw err;
-      }
-      const suspended =
-        err?.status === 403 && err?.body?.errorType === "SHOP_SUSPENDED";
-      return { shop: null, suspended };
-    }
+  try {
+    return { shop: await getShopInfo(), suspended: false };
+  } catch (err) {
+    if (isTransientApiError(err)) throw err;
+    const suspended =
+      err?.status === 403 && err?.body?.errorType === "SHOP_SUSPENDED";
+    return { shop: null, suspended };
   }
 }
 
