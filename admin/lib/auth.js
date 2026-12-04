@@ -47,11 +47,12 @@ export async function logoutAdmin() {
   try {
     const API_BASE = "/api";
 
+    // logout রিকোয়েস্ট ফেল করলেও নিচের লোকাল ক্লিনআপ যেন অবশ্যই চলে
     await fetch(`${API_BASE}/admin/logout`, {
       method: "POST",
       credentials: "include",
       cache: "no-store",
-    });
+    }).catch((err) => console.error("⚠️ Logout request failed:", err));
 
     // ✅ সব auth/cache remove
     if (typeof window !== "undefined") {
