@@ -21,11 +21,23 @@ export const buildPublicUrl = (key) => (key ? `${PUBLIC_URL}/${key}` : "");
 /* ✅ R2 public URL থেকে object key বের করে (R2_PUBLIC_URL prefix ধরে)।
    অন্য কোনো host এর URL (যেমন পুরনো Cloudinary URL) হলে null রিটার্ন করে —
    ওগুলো আর delete করার চেষ্টা করা হয় না। */
+// 🔥 FIX: R2_PUBLIC_URL এখন CDN custom domain — কিন্তু migration না চালানো
+// পুরনো ডেটায় URL এখনো `pub-<hash>.r2.dev`-এর। একই bucket, একই key — তাই
+// সেটাও চিনতে হবে, নাহলে পুরনো ছবি delete করলে R2-তে ফাইল থেকে যেত।
+const LEGACY_R2_DEV_ORIGIN_RE = /^https?:\/\/pub-[a-z0-9]+\.r2\.dev\//i;
+
 const extractKeyFromUrl = (url) => {
   try {
-    if (!url || typeof url !== "string" || !PUBLIC_URL) return null;
-    if (!url.startsWith(PUBLIC_URL + "/")) return null;
-    return decodeURIComponent(url.slice(PUBLIC_URL.length + 1).split("?")[0]);
+    if (!url || typeof url !== "string") return null;
+    let rest = null;
+    if (PUBLIC_URL && url.startsWith(PUBLIC_URL + "/")) {
+      rest = url.slice(PUBLIC_URL.length + 1);
+    } else {
+      const legacy = url.match(LEGACY_R2_DEV_ORIGIN_RE);
+      if (legacy) rest = url.slice(legacy[0].length);
+    }
+    if (!rest) return null;
+    return decodeURIComponent(rest.split("?")[0]);
   } catch {
     return null;
   }
