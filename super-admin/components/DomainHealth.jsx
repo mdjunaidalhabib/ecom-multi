@@ -10,6 +10,7 @@ import {
   Trash2,
   Server,
   X,
+  Radar,
 } from "lucide-react";
 import Toast from "./Toast";
 
@@ -36,6 +37,20 @@ const ISSUE_INFO = {
     icon: Wrench,
     tone: "amber",
   },
+  admin_misrouted: {
+    title: "Admin ডোমেইনে আসলে storefront খুলছে",
+    desc: "Coolify-তে ডোমেইন ঠিক app-এ আছে, কিন্তু চলমান storefront container-এ পুরনো Traefik label থেকে গেছে — তাই এই URL-এ ECMS landing page আসে। Fix করলে দুই app restart হবে। তারপরও না ঠিক হলে Coolify → storefront app → Container Labels-এ এই host খুঁজে মুছুন (\"Readonly labels\" চালু রাখুন) ও Redeploy করুন।",
+    action: "Restart করে ঠিক করুন",
+    icon: Wrench,
+    tone: "red",
+  },
+  storefront_misrouted: {
+    title: "Storefront ডোমেইনে আসলে admin app খুলছে",
+    desc: "Coolify-তে ডোমেইন ঠিক app-এ আছে, কিন্তু চলমান admin container-এ পুরনো Traefik label থেকে গেছে। Fix করলে দুই app restart হবে। তারপরও না ঠিক হলে Coolify → admin app → Container Labels চেক করে Redeploy করুন।",
+    action: "Restart করে ঠিক করুন",
+    icon: Wrench,
+    tone: "red",
+  },
   orphan_frontend: {
     title: "অচেনা ডোমেইন (storefront app)",
     desc: "কোনো শপের সাথে মেলে না — পুরনো/মুছে ফেলা শপের হতে পারে। সরানোর আগে নিশ্চিত হোন এটা platform-এর নিজের ডোমেইন নয়।",
@@ -59,6 +74,28 @@ const TONE = {
 };
 
 const issueKey = (i) => `${i.type}|${i.host}`;
+
+function RoutingCard({ routing }) {
+  if (!routing) return null;
+  const { checked, verified, unknown, unreachable } = routing;
+  return (
+    <div className="mb-6 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
+      <div className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-slate-100">
+        <Radar size={16} /> আসল routing চেক (প্রতিটা ডোমেইনে request পাঠিয়ে)
+      </div>
+      <p className="mt-2 text-sm text-gray-600 dark:text-slate-400">
+        {checked}টি চেক · <span className="text-green-600 dark:text-green-400">{verified}টি সঠিক app-এ</span>
+        {unknown > 0 && <> · <span className="text-amber-600 dark:text-amber-400">{unknown}টি অজানা</span></>}
+        {unreachable > 0 && <> · <span className="text-red-600 dark:text-red-400">{unreachable}টিতে পৌঁছানো যায়নি</span></>}
+      </p>
+      {unknown > 0 && (
+        <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+          &quot;অজানা&quot; মানে উত্তর দেওয়া app-এ X-ECMS-App header নেই — storefront ও admin দুই app নতুন code দিয়ে redeploy করলে ঠিকমতো যাচাই হবে।
+        </p>
+      )}
+    </div>
+  );
+}
 
 function AppCard({ label, app }) {
   const [open, setOpen] = useState(false);
@@ -205,9 +242,11 @@ export default function DomainHealth() {
             <AppCard label="Admin app" app={audit.apps?.admin} />
           </div>
 
+          <RoutingCard routing={audit.routing} />
+
           {issues.length === 0 ? (
             <div className="flex items-center gap-2 rounded-xl border border-green-200 dark:border-green-500/30 bg-green-50 dark:bg-green-500/10 text-green-700 dark:text-green-300 p-4 text-sm font-medium">
-              <CheckCircle2 size={18} /> সব ডোমেইন সঠিক app-এ আছে — কোনো সমস্যা পাওয়া যায়নি
+              <CheckCircle2 size={18} /> Coolify config-এ কোনো সমস্যা পাওয়া যায়নি{audit.routing?.unknown ? " (routing পুরোপুরি যাচাই হয়নি — উপরে দেখুন)" : ""}
             </div>
           ) : (
             <div className="space-y-3">
@@ -238,6 +277,11 @@ export default function DomainHealth() {
                             <span className="font-normal opacity-80"> · শপ: {issue.shop.name} ({issue.shop.slug})</span>
                           )}
                         </div>
+                        {issue.actual && (
+                          <p className="text-xs mt-1 font-medium">
+                            এখন উত্তর দিচ্ছে: {issue.actual === "admin" ? "Admin app" : "Storefront app"}
+                          </p>
+                        )}
                         <p className="text-xs mt-1 opacity-80">{info.desc}</p>
                       </div>
                     </label>

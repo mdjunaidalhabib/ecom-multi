@@ -12,6 +12,8 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
+          // ✅ কোন app উত্তর দিচ্ছে — backend-এর Domain Health / live check দেখে
+          { key: "X-ECMS-App", value: "admin" },
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           {
             key: "Content-Security-Policy",

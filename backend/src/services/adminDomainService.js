@@ -2,6 +2,7 @@ import Shop from "../models/Shop.js";
 import {
   attachDomainToCoolify,
   checkShopDomainLive,
+  restartCoolifyApp,
 } from "./coolifyDomainService.js";
 
 /**
@@ -60,6 +61,9 @@ export async function syncShopAdminDomains(shops, { force = false } = {}) {
 
   const now = new Date();
   const toAttach = [];
+  // admin domain-এ storefront উত্তর দিচ্ছে — storefront container-এ পুরনো
+  // Traefik label থেকে গেছে; শুধু admin app restart করলে ঠিক হয় না
+  let misroutedToStorefront = false;
 
   for (const shop of shops) {
     const domain = getShopAdminDomain(shop);
@@ -85,7 +89,9 @@ export async function syncShopAdminDomains(shops, { force = false } = {}) {
       continue;
     }
 
-    const live = await checkShopDomainLive(domain);
+    const live = await checkShopDomainLive(domain, { expectApp: "admin" });
+    result.wrongApp = live.wrongApp || null;
+    if (live.wrongApp === "storefront") misroutedToStorefront = true;
     if (live.live) {
       shop.adminDomainStatus = "live";
       result.status = "live";
@@ -145,6 +151,18 @@ export async function syncShopAdminDomains(shops, { force = false } = {}) {
         // শেষ চেষ্টার সময় — backoff-এর জন্য (উপরের triedRecently দেখুন)
         if (coolify.attempted) shop.adminDomainAttachedAt = now;
       }
+    }
+  }
+
+  // শুধু Super Admin-এর "Verify" (force) — background sweep কখনো storefront
+  // restart করে না, নাহলে label custom-edited থাকলে প্রতি ৩০ মিনিটে সব শপের
+  // সাইট restart হতো
+  if (force && misroutedToStorefront) {
+    const restart = await restartCoolifyApp(
+      process.env.COOLIFY_FRONTEND_APP_UUID || process.env.COOLIFY_APP_UUID,
+    );
+    for (const result of results.values()) {
+      if (result.wrongApp === "storefront") result.storefrontRestart = restart;
     }
   }
 

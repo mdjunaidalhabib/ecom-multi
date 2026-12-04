@@ -3,6 +3,8 @@ import {
   attachDomainToCoolify,
   detachDomainsFromCoolify,
   getCoolifyAppDomains,
+  probeHostApp,
+  restartCoolifyApp,
 } from "./coolifyDomainService.js";
 import { invalidateShopCache } from "../tenancy/publicShopResolver.js";
 
@@ -20,6 +22,13 @@ import { invalidateShopCache } from "../tenancy/publicShopResolver.js";
  *  - missing_admin       → adminDomain DB-তে আছে, admin app-এ নেই
  *  - orphan_frontend     → storefront app-এ এমন domain যা কোনো শপের নয়
  *  - orphan_admin        → admin app-এ এমন domain যা কোনো শপের নয়
+ *  - admin_misrouted     → Coolify config ঠিক, কিন্তু আসলে storefront উত্তর দিচ্ছে
+ *  - storefront_misrouted→ Coolify config ঠিক, কিন্তু আসলে admin app উত্তর দিচ্ছে
+ *
+ * শেষ দুটো ধরা হয় সত্যিকারের request পাঠিয়ে (X-ECMS-App header) — Coolify-র
+ * DB-তে domain ঠিক app-এ থাকলেও চলমান container-এ পুরনো Traefik label থেকে
+ * যেতে পারে (restart না হওয়া বা custom label), তখন শুধু config দেখে
+ * "সব ঠিক" দেখাত অথচ admin URL-এ landing page খুলত।
  *
  * Platform-এর নিজের host (PLATFORM_DOMAIN, SHOP_ADMIN_URL ইত্যাদি) ও
  * wildcard entry "protected" — এগুলো কখনো সরানোর অপশন দেওয়া হয় না।
@@ -84,6 +93,24 @@ function isProtected(host, protectedHosts) {
     "",
   );
   return !!wildcardBase && (host === wildcardBase || host.endsWith(`.${wildcardBase}`));
+}
+
+const PROBE_CONCURRENCY = 6;
+
+/** host list একসাথে (সীমিত concurrency-তে) probe করে — Map<host, probe> */
+async function probeHosts(hosts) {
+  const results = new Map();
+  const queue = [...hosts];
+  const worker = async () => {
+    while (queue.length) {
+      const host = queue.shift();
+      results.set(host, await probeHostApp(host));
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(PROBE_CONCURRENCY, queue.length) }, worker),
+  );
+  return results;
 }
 
 function shopRef(shop) {
@@ -163,8 +190,51 @@ export async function runDomainAudit() {
     }
   }
 
+  // ✅ আসল routing — config ঠিক আছে এমন host-গুলোতে সত্যিই কোন app উত্তর দেয়
+  const expected = new Map(); // host → "admin" | "storefront"
+  if (admin.ok) {
+    for (const [host, shop] of adminMap) {
+      if (adminSet.has(host) && !frontendSet.has(host) && shop.status !== "suspended") {
+        expected.set(host, "admin");
+      }
+    }
+  }
+  if (frontend.ok) {
+    for (const shop of shops) {
+      const host = shop.domain && normalize(shop.domain);
+      // www.* storefront middleware-এ redirect হয় — apex দেখাই যথেষ্ট
+      if (host && frontendSet.has(host) && !adminSet.has(host) && shop.status !== "suspended") {
+        expected.set(host, "storefront");
+      }
+    }
+  }
+
+  const probes = await probeHosts([...expected.keys()]);
+  const routing = { checked: probes.size, verified: 0, unknown: 0, unreachable: 0 };
+  const routes = {};
+  for (const [host, probe] of probes) {
+    const want = expected.get(host);
+    routes[host] = { expected: want, actual: probe.app, status: probe.status ?? null };
+    if (!probe.reached) {
+      routing.unreachable++;
+    } else if (!probe.app) {
+      routing.unknown++; // app পুরনো build (header নেই) বা Traefik 404
+    } else if (probe.app === want) {
+      routing.verified++;
+    } else {
+      issues.push({
+        type: want === "admin" ? "admin_misrouted" : "storefront_misrouted",
+        host,
+        shop: shopRef(want === "admin" ? adminMap.get(host) : storefrontMap.get(host)),
+        actual: probe.app,
+      });
+    }
+  }
+
   return {
     checkedAt: new Date().toISOString(),
+    routing,
+    routes,
     apps: {
       frontend: {
         configured: frontend.configured,
@@ -206,6 +276,9 @@ export async function fixDomainIssues(input = []) {
   const removeFromAdmin = [];
   const attachToAdmin = [];
   const attachToFrontend = [];
+  // misrouted — config ঠিক, শুধু দুই app restart করে Traefik label refresh
+  const misroutedAdmin = [];
+  let restartBoth = false;
 
   for (const issue of selected) {
     switch (issue.type) {
@@ -225,6 +298,13 @@ export async function fixDomainIssues(input = []) {
         break;
       case "orphan_admin":
         removeFromAdmin.push(issue.host);
+        break;
+      case "admin_misrouted":
+        misroutedAdmin.push(issue.host);
+        restartBoth = true;
+        break;
+      case "storefront_misrouted":
+        restartBoth = true;
         break;
     }
   }
@@ -259,6 +339,26 @@ export async function fixDomainIssues(input = []) {
       urls: attachToFrontend.map((h) => `https://${h}`),
       restartIfUnchanged: false,
     });
+  }
+
+  // উপরের detach/attach ধাপ যে app restart করেছে সেটা আবার restart নয়
+  if (restartBoth) {
+    if (!steps.removeFromFrontend?.changed && !steps.attachToFrontend?.ok) {
+      steps.restartFrontend = await restartCoolifyApp(getFrontendAppUuid());
+    }
+    if (!steps.removeFromAdmin?.changed && !steps.attachToAdmin?.ok) {
+      steps.restartAdmin = getAdminAppUuid()
+        ? await restartCoolifyApp(getAdminAppUuid())
+        : { attempted: false, error: "COOLIFY_ADMIN_APP_UUID সেট করা নেই" };
+    }
+  }
+  if (misroutedAdmin.length && steps.restartFrontend?.ok !== false) {
+    // "live" থেকে "attached" — background sweep app-aware check দিয়ে আবার যাচাই করবে
+    await Shop.updateMany(
+      { adminDomain: { $in: misroutedAdmin } },
+      { $set: { adminDomainStatus: "attached", adminDomainAttachedAt: new Date() } },
+    ).setOptions({ skipTenantScope: true });
+    for (const host of misroutedAdmin) invalidateShopCache({ adminDomain: host });
   }
 
   // admin app-এ নতুন করে যুক্ত হলে শপের status "attached" — background sweep

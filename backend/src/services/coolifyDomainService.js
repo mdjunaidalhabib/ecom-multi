@@ -10,7 +10,88 @@
 // match করে কিনা (plain HTTP port 80, Host header ম্যানুয়ালি সেট করে —
 // force_https থাকায় match করলে 30x redirect আসে, না করলে Traefik-এর
 // নিজস্ব catch-all 404 "page not found" আসে)।
-export async function checkShopDomainLive(domain) {
+//
+// ⚠️ শুধু "router match করে কিনা" দেখলে ভুল app-এ route হওয়া ধরা পড়ে না —
+// যেমন admin domain storefront container-এর পুরনো Traefik label-এ থেকে গেলে
+// এখানে 30x আসে ("লাইভ") কিন্তু ব্যবহারকারী ECMS landing page দেখে। তাই
+// expectApp ("admin" | "storefront") দিলে HTTPS দিয়ে আসল app পর্যন্ত গিয়ে
+// X-ECMS-App header মিলিয়ে দেখা হয়; ভুল app উত্তর দিলে live:false + wrongApp।
+export async function checkShopDomainLive(domain, { expectApp } = {}) {
+  const base = await checkRouterMatch(domain);
+  if (!base.live || !expectApp) return base;
+
+  const probe = await probeHostApp(domain);
+  if (probe.app && probe.app !== expectApp) {
+    return { live: false, status: base.status, wrongApp: probe.app };
+  }
+  return { ...base, app: probe.app || null };
+}
+
+/**
+ * ✅ probeHostApp — Traefik-এর HTTPS entrypoint দিয়ে host-টা আসলে কোন app-এ
+ * পৌঁছায় সেটা বের করে (X-ECMS-App header: "admin" | "storefront")।
+ * /favicon.ico নেওয়া হয় কারণ দুই app-এর middleware এটা বাদ রাখে — কোনো
+ * redirect/rewrite ছাড়াই সরাসরি উত্তর আসে। header না থাকলে (পুরনো build)
+ * app: null — তখন "জানা যায়নি" ধরা হয়, ভুল ধরা হয় না।
+ * রিটার্ন: { reached, status?, app, error? }
+ */
+export async function probeHostApp(host) {
+  const https = await import("node:https");
+  return new Promise((resolve) => {
+    const req = https.request(
+      {
+        host: "coolify-proxy",
+        port: 443,
+        path: "/favicon.ico",
+        method: "GET",
+        servername: host, // SNI — Traefik এটা দিয়েই router/cert বাছে
+        headers: { Host: host, "user-agent": "ecms-domain-probe" },
+        rejectUnauthorized: false, // cert এখনো issue না হলেও কোন app সেটা জানা দরকার
+        timeout: 8000,
+      },
+      (res) => {
+        res.resume();
+        const app = String(res.headers["x-ecms-app"] || "").toLowerCase() || null;
+        resolve({ reached: true, status: res.statusCode, app });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      resolve({ reached: false, app: null, error: "TIMEOUT" });
+    });
+    req.on("error", (err) => {
+      resolve({ reached: false, app: null, error: err.code || err.message });
+    });
+    req.end();
+  });
+}
+
+/**
+ * ✅ restartCoolifyApp — Coolify app restart (container recreate + Traefik
+ * label refresh)। container-এ পুরনো label থেকে গেলে এটাই ঠিক করে।
+ */
+export async function restartCoolifyApp(appUuid) {
+  const apiUrl = process.env.COOLIFY_API_URL;
+  const token = process.env.COOLIFY_API_TOKEN;
+  if (!apiUrl || !token || !appUuid) return { attempted: false };
+  try {
+    const res = await fetch(
+      `${apiUrl.replace(/\/+$/, "")}/api/v1/applications/${appUuid}/restart`,
+      { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+    );
+    return {
+      attempted: true,
+      ok: res.ok,
+      ...(res.ok ? {} : { error: `restart HTTP ${res.status}` }),
+    };
+  } catch (err) {
+    const detail = err.cause?.code || err.cause?.message || err.message;
+    console.error("❌ restartCoolifyApp error:", err.cause || err);
+    return { attempted: true, ok: false, error: detail };
+  }
+}
+
+async function checkRouterMatch(domain) {
   const http = await import("node:http");
   return new Promise((resolve) => {
     const req = http.request(

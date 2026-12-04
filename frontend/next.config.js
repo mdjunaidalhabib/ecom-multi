@@ -7,6 +7,9 @@ const parsedBackendApiUrl = new URL(backendApiUrl);
 const r2PublicUrl = process.env.R2_PUBLIC_URL ? new URL(process.env.R2_PUBLIC_URL) : null;
 
 const securityHeaders = [
+  // ✅ কোন app উত্তর দিচ্ছে — backend-এর Domain Health / live check এটা দেখে
+  // ধরে ফেলে কোনো admin domain ভুল করে storefront-এ route হচ্ছে কিনা
+  { key: "X-ECMS-App", value: "storefront" },
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
   {
     key: "Content-Security-Policy",
