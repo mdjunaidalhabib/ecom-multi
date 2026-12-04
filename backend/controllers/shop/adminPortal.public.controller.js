@@ -107,3 +107,21 @@ export const getAdminPortalBranding = async (req, res) => {
     return res.status(200).json({ shop: null, locked: false });
   }
 };
+
+/* -------------------------------------------------------
+   GET /admin-portal/host-status — Public
+   x-admin-host বৈধ admin portal ঠিকানা কিনা (platform host, শপের বর্তমান
+   adminDomain বা wildcard subdomain)। Admin app-এর proxy এটা দেখে পুরনো/
+   সরানো domain-এ পুরো সাইট বন্ধ করে আর cookie মুছে লগআউট করে।
+------------------------------------------------------- */
+export const getAdminPortalHostStatus = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const host = normalizeHost(req.headers["x-admin-host"] || "");
+    return res.json({ recognized: await isRecognizedAdminHost(host) });
+  } catch (err) {
+    console.error("❌ getAdminPortalHostStatus error:", err);
+    // DB সমস্যায় বৈধ ব্যবহারকারীদের আটকানো যাবে না
+    return res.json({ recognized: true });
+  }
+};
