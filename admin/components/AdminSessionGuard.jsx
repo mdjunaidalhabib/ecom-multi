@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { fetchAdminSession } from "../lib/auth";
 
 // 🔥 FIX: আগে ১০ সেকেন্ড অন্তর পোল করা হতো — এই একটামাত্র watchdog-ই ঘণ্টায়
 // ৩৬০+ রিকোয়েস্ট পাঠাত (একেক admin/staff-এর জন্য আলাদা), যা Header-এর
@@ -37,6 +38,25 @@ export default function AdminSessionGuard() {
   useEffect(() => {
     let disposed = false;
 
+    const handleBlocked = (status, data) => {
+      if (disposed || redirectedRef.current) return;
+      if (![401, 403].includes(status)) return;
+
+      const suspensionNotice =
+        data?.errorType === "SHOP_SUSPENDED"
+          ? {
+              errorType: data.errorType,
+              message: data.message,
+              contactMessage: data.contactMessage,
+              suspension: data.suspension,
+            }
+          : null;
+
+      redirectedRef.current = true;
+      clearClientSession(suspensionNotice);
+      window.location.replace("/login?shopAccess=blocked");
+    };
+
     const checkSession = async () => {
       if (
         disposed ||
@@ -59,19 +79,7 @@ export default function AdminSessionGuard() {
         if (![401, 403].includes(response.status)) return;
 
         const data = await response.json().catch(() => ({}));
-        const suspensionNotice =
-          data?.errorType === "SHOP_SUSPENDED"
-            ? {
-                errorType: data.errorType,
-                message: data.message,
-                contactMessage: data.contactMessage,
-                suspension: data.suspension,
-              }
-            : null;
-
-        redirectedRef.current = true;
-        clearClientSession(suspensionNotice);
-        window.location.replace("/login?shopAccess=blocked");
+        handleBlocked(response.status, data);
       } catch {
         // A temporary network failure must not log the admin out.
       } finally {
@@ -79,7 +87,9 @@ export default function AdminSessionGuard() {
       }
     };
 
-    checkSession();
+    // ⚡ প্রথম চেক আলাদা /me কল না করে Header/Sidebar-এর শেয়ার করা verify
+    // রেসপন্স থেকেই নেওয়া হয় (একই protect middleware, একই 401/403 শেপ)
+    fetchAdminSession().then(({ status, data }) => handleBlocked(status, data));
     const intervalId = window.setInterval(
       checkSession,
       SESSION_CHECK_INTERVAL_MS,

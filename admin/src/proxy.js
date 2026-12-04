@@ -140,6 +140,17 @@ export async function proxy(req) {
     return retiredHostResponse(pathname);
   }
 
+  // ⚡ রুট "/" — আগে ক্লায়েন্ট পেজ লোড → JS → /api/admin/verify → তারপর
+  // router.push হতো (৩ ধাপ অপেক্ষা)। এখন JWT কুকি দেখে সার্ভারেই সরাসরি
+  // redirect (আসল যাচাই dashboard-এ AdminSessionGuard/backend করে)।
+  if (pathname === "/") {
+    const rootSession = getSession(req.cookies.get("admin_token")?.value || "");
+    if (rootSession && rootSession.role !== "superadmin") {
+      return NextResponse.redirect(`${origin}/admin/dashboard`);
+    }
+    return NextResponse.redirect(`${origin}/login`);
+  }
+
   // নিচের session লজিক শুধু /admin আর /login-এর জন্য
   const isAdminLogin = pathname === "/login";
   if (!isAdminLogin && !pathname.startsWith("/admin")) {

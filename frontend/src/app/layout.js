@@ -48,6 +48,16 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <FontLoader />
+        {/* ✅ beforeinstallprompt অনেক সময় React hydrate-এর আগেই ফায়ার হয় —
+        তখন সেটা হারিয়ে গেলে "অ্যাপ ইনস্টল" বাটন এক ক্লিকে ইনস্টল করতে পারে না।
+        তাই খুব ছোট এই script সেটা window-এ রেখে দেয়;
+        components/pwa/PWAProvider.jsx mount হয়ে তুলে নেয়। */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__pwaInstallEvent=e;});",
+          }}
+        />
       </head>
       <body className="flex flex-col min-h-screen bg-gray-50">
         <PWARegister />

@@ -1,54 +1,80 @@
 import "./globals.css";
-import AdminPWARegister from "../../components/pwa-register.jsx";
+import { Hind_Siliguri } from "next/font/google";
+import PWAProvider from "../../components/pwa/PWAProvider.jsx";
+import PWAStatusBanners from "../../components/pwa/PWAStatusBanners.jsx";
 import ThemeProvider from "../../components/ThemeProvider.jsx";
 
 export const metadata = {
   title: "Dashboard | Admin Panel",
+  applicationName: "Shop Admin",
+  // ✅ শপ অনুযায়ী dynamic manifest (দেখুন src/app/manifest.webmanifest/route.js)
+  manifest: "/manifest.webmanifest",
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+    ],
     shortcut: "/favicon.ico",
-    apple: "/favicon.ico",
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
   },
+  appleWebApp: {
+    capable: true,
+    title: "Shop Admin",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
+};
+
+// theme-color পরে dark mode অনুযায়ী PWAProvider বদলে দেয়
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#ffffff",
 };
 
 // ✅ React hydrate করার আগেই localStorage থেকে থিম পড়ে html এ dark class
 // বসিয়ে দেয় — এতে পেজ লোডের সময় থিম flash দেখা যায় না। কোনো preference
 // সেভ করা না থাকলে ডিফল্ট সবসময় light (system preference অনুসরণ করা হয় না)।
+// ✅ Invoice renderer-এর ফন্ট — build-এর সময় ডাউনলোড হয়ে নিজের ডোমেইন থেকে
+// serve হয়। preload: false → শুধু যে পেজে ফন্টটা আসলে ব্যবহার হয় (invoice
+// preview), সেখানেই ব্রাউজার ফাইল নামায়; বাকি পেজে কোনো খরচ নেই।
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  preload: false,
+  variable: "--font-hind-siliguri",
+});
+
 const NO_FLASH_THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('admin-theme');if(t==='dark'){document.documentElement.classList.add('dark');}}catch(e){}})();`;
 
 export default function AdminLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={hindSiliguri.variable} suppressHydrationWarning>
       <head>
-        {/* ✅ admin manifest */}
-        <link rel="manifest" href="/admin-manifest.json" />
-        <meta name="theme-color" content="#f472b6" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         {/* ✅ Invoice renderer "Hind Siliguri" ফন্ট নাম দিয়ে টেক্সট আঁকে, কিন্তু
         এই ফন্ট আগে কোথাও লোডই হতো না — ব্রাউজার নিঃশব্দে Arial-এ fallback করত
         (তাই লাইভ প্রিভিউ ঠিক দেখাত), কিন্তু html2canvas না-থাকা ফন্ট-নেম রিজলভ
         করতে গিয়ে ভুল metrics দিয়ে টেক্সট আঁকত — ডাউনলোড করা PDF-এ টেক্সট/bg
         মিসঅ্যালাইন হওয়ার আসল কারণ ছিল এটাই। */}
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
+        {/* ⚡ এখন next/font দিয়ে self-host করা হয় (নিচে hindSiliguri) — আগের
+        fonts.googleapis.com লিংক render-blocking ছিল, আর CSP-র style-src
+        'self' production-এ সেটা আটকে দিত (ফন্ট আসলে লোডই হতো না)। */}
         <script dangerouslySetInnerHTML={{ __html: NO_FLASH_THEME_SCRIPT }} />
       </head>
 
       <body suppressHydrationWarning>
         <ThemeProvider>
-          {/* ✅ SW register component */}
-          <AdminPWARegister />
+          {/* ✅ PWA: SW, install prompt, অফলাইন/আপডেট নোটিশ */}
+          <PWAProvider>
+            <PWAStatusBanners />
 
-          <div className="flex h-screen bg-pink-50 dark:bg-slate-950 transition-colors">
-            <div className="flex-1 flex flex-col min-w-0">
-              <main>{children}</main>
+            <div className="flex h-screen bg-pink-50 dark:bg-slate-950 transition-colors">
+              <div className="flex-1 flex flex-col min-w-0">
+                <main>{children}</main>
+              </div>
             </div>
-          </div>
+          </PWAProvider>
         </ThemeProvider>
       </body>
     </html>

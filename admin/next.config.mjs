@@ -9,6 +9,20 @@ const nextConfig = {
   outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
   async headers() {
     return [
+      // ✅ PWA service worker — সবসময় সর্বশেষ কপি (না হলে আপডেট আটকে থাকে)
+      {
+        source: "/admin-sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      // ✅ PWA আইকন — নাম বদলানো ছাড়া কন্টেন্ট বদলায় না
+      {
+        source: "/icons/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
       {
         source: "/:path*",
         headers: [

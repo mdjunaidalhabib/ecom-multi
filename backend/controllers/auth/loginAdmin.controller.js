@@ -180,7 +180,9 @@ async function loginByPortal(
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    await trackLogin(admin, req);
+    // ⚡ লগইন-ট্র্যাকিং (device/location সেভ) রেসপন্সের পথে আটকে রাখা হয় না —
+    // background-এ চলে; trackLogin নিজেই সব error ধরে লগ করে
+    trackLogin(admin, req);
 
     return res.status(200).json({
       success: true,

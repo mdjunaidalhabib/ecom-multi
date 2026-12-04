@@ -412,6 +412,272 @@ router.get("/", async (req, res) => {
 
 /**
  * ================================
+ * 📊 DASHBOARD STATS
+ * ================================
+ * আগে dashboard `/admin/orders?limit=5000` দিয়ে পুরো অর্ডার ডকুমেন্ট
+ * (items/billing/history সহ) ব্রাউজারে এনে সেখানে হিসাব করত — কয়েক MB
+ * পেলোড, আর ৫০০০-এর বেশি অর্ডার হলে total ভুল। এখন সব হিসাব MongoDB-তে
+ * একটা $facet aggregation-এ হয়, শুধু ছোট ফলাফল পাঠানো হয়।
+ * (tenantPlugin pipeline-এর শুরুতে নিজেই shopId $match বসায়।)
+ *
+ * ?tz=Asia/Dhaka — মাসভিত্তিক bucket ব্রাউজারের টাইমজোন অনুযায়ী (আগে
+ * ক্লায়েন্ট local time দিয়ে মাস ধরত, সেই আচরণ বজায় রাখতে)।
+ */
+const VALID_TZ = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$|^[+-]\d{2}:\d{2}$/;
+
+router.get("/dashboard-stats", async (req, res) => {
+  try {
+    const rawTz = String(req.query.tz || "");
+    const timezone = VALID_TZ.test(rawTz) ? rawTz : "Asia/Dhaka";
+
+    // গত ১২ মাস + নিরাপত্তার জন্য ১ মাস বেশি (টাইমজোন সীমানা) — trend/chart এর জন্য
+    const now = new Date();
+    const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 12, 1));
+
+    const deliveredOnly = { status: "delivered" };
+    const notCancelledOrReturned = { status: { $nin: ["cancelled", "returned"] } };
+    // wholesale: paid = min(total, max(0, paidAmount)), due = max(0, total - paid)
+    const paidExpr = {
+      $min: [{ $ifNull: ["$total", 0] }, { $max: [0, { $ifNull: ["$paidAmount", 0] }] }],
+    };
+
+    const [agg] = await Order.aggregate([
+      {
+        $facet: {
+          byStatus: [
+            {
+              $group: {
+                _id: { $ifNull: ["$status", "pending"] },
+                count: { $sum: 1 },
+                amount: { $sum: { $ifNull: ["$total", 0] } },
+              },
+            },
+          ],
+          byChannel: [
+            {
+              $group: {
+                _id: {
+                  $cond: [
+                    { $in: ["$saleChannel", ["offline", "wholesale"]] },
+                    "$saleChannel",
+                    "online",
+                  ],
+                },
+                orders: { $sum: 1 },
+                sales: {
+                  $sum: {
+                    $cond: [{ $eq: ["$status", "delivered"] }, { $ifNull: ["$total", 0] }, 0],
+                  },
+                },
+              },
+            },
+          ],
+          delivered: [
+            { $match: deliveredOnly },
+            {
+              $group: {
+                _id: null,
+                totalSales: { $sum: { $ifNull: ["$total", 0] } },
+                totalProductSales: {
+                  $sum: {
+                    $subtract: [{ $ifNull: ["$subtotal", 0] }, { $ifNull: ["$discount", 0] }],
+                  },
+                },
+                totalDeliveryCharge: { $sum: { $ifNull: ["$deliveryCharge", 0] } },
+                totalQuantitySold: { $sum: { $sum: "$items.qty" } },
+              },
+            },
+          ],
+          topProducts: [
+            { $match: deliveredOnly },
+            { $unwind: "$items" },
+            {
+              $group: {
+                _id: "$items.productId",
+                name: { $first: "$items.name" },
+                qty: { $sum: { $ifNull: ["$items.qty", 0] } },
+                revenue: {
+                  $sum: {
+                    $multiply: [
+                      { $ifNull: ["$items.price", 0] },
+                      { $ifNull: ["$items.qty", 0] },
+                    ],
+                  },
+                },
+              },
+            },
+            { $sort: { qty: -1 } },
+            { $limit: 5 },
+          ],
+          monthly: [
+            { $match: { createdAt: { $gte: since } } },
+            {
+              $group: {
+                _id: {
+                  $dateToString: { format: "%Y-%m", date: "$createdAt", timezone },
+                },
+                orders: { $sum: 1 },
+                delivered: { $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] } },
+                sales: {
+                  $sum: {
+                    $cond: [{ $eq: ["$status", "delivered"] }, { $ifNull: ["$total", 0] }, 0],
+                  },
+                },
+                wsales: {
+                  $sum: {
+                    $cond: [
+                      {
+                        $and: [
+                          { $eq: ["$status", "delivered"] },
+                          { $eq: ["$saleChannel", "wholesale"] },
+                        ],
+                      },
+                      { $ifNull: ["$total", 0] },
+                      0,
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          wholesaleCount: [{ $match: { saleChannel: "wholesale" } }, { $count: "n" }],
+          wholesaleParties: [
+            { $match: { saleChannel: "wholesale", ...notCancelledOrReturned } },
+            { $addFields: { _paid: paidExpr } },
+            {
+              $addFields: {
+                _due: { $max: [0, { $subtract: [{ $ifNull: ["$total", 0] }, "$_paid"] }] },
+              },
+            },
+            // নতুন অর্ডার আগে — $first যেন পার্টির সর্বশেষ নাম/ফোন নেয়
+            { $sort: { createdAt: -1 } },
+            {
+              // বাকি নেই এমন অর্ডারও paid হিসাবে যোগ হয় — তাই সব active অর্ডার
+              // একটা "party key" দিয়ে গ্রুপ, পরে due>0 ফিল্টার।
+              // key = phone || name || __order_<id> (JS-এর মতো খালি string-ও বাদ)
+              $group: {
+                _id: {
+                  $cond: [
+                    { $gt: ["$_due", 0] },
+                    {
+                      $switch: {
+                        branches: [
+                          {
+                            case: { $gt: [{ $strLenCP: { $ifNull: ["$billing.phone", ""] } }, 0] },
+                            then: "$billing.phone",
+                          },
+                          {
+                            case: { $gt: [{ $strLenCP: { $ifNull: ["$billing.name", ""] } }, 0] },
+                            then: "$billing.name",
+                          },
+                        ],
+                        default: { $concat: ["__order_", { $toString: "$_id" }] },
+                      },
+                    },
+                    "__no_due__",
+                  ],
+                },
+                name: { $first: "$billing.name" },
+                phone: { $first: "$billing.phone" },
+                orderNumber: { $first: "$orderNumber" },
+                paid: { $sum: "$_paid" },
+                due: { $sum: "$_due" },
+                orders: { $sum: { $cond: [{ $gt: ["$_due", 0] }, 1, 0] } },
+              },
+            },
+            { $sort: { due: -1 } },
+          ],
+        },
+      },
+    ]);
+
+    const recentOrders = await Order.find({})
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .select("orderNumber status billing.name total createdAt")
+      .lean();
+
+    // ---- ফলাফল ক্লায়েন্টের আগের state-শেপে সাজানো ----
+    const statusStats = {};
+    let totalOrders = 0;
+    for (const row of agg.byStatus) {
+      statusStats[row._id] = { count: row.count, amount: row.amount };
+      totalOrders += row.count;
+    }
+
+    const channelStats = {
+      online: { orders: 0, sales: 0 },
+      offline: { orders: 0, sales: 0 },
+      wholesale: { orders: 0, sales: 0 },
+    };
+    for (const row of agg.byChannel) {
+      channelStats[row._id] = { orders: row.orders, sales: row.sales };
+    }
+
+    const d = agg.delivered[0] || {};
+
+    let wPaid = 0;
+    let wDue = 0;
+    let wDueOrders = 0;
+    const parties = [];
+    for (const row of agg.wholesaleParties) {
+      wPaid += row.paid;
+      wDue += row.due;
+      wDueOrders += row.orders;
+      if (row._id === "__no_due__" || row.due <= 0) continue;
+      parties.push({
+        key: row._id,
+        name: row.name || `Wholesale ${row.orderNumber ?? ""}`.trim(),
+        phone: row.phone || "",
+        due: row.due,
+        orders: row.orders,
+      });
+    }
+
+    res.json({
+      timezone,
+      stats: {
+        totalOrders,
+        totalSales: d.totalSales || 0,
+        totalProductSales: d.totalProductSales || 0,
+        totalDeliveryCharge: d.totalDeliveryCharge || 0,
+        cancelledAmount: statusStats.cancelled?.amount || 0,
+      },
+      totalQuantitySold: d.totalQuantitySold || 0,
+      statusStats,
+      channelStats,
+      topProducts: agg.topProducts.map((p) => ({
+        name: p.name,
+        qty: p.qty,
+        revenue: p.revenue,
+      })),
+      monthly: agg.monthly.map((m) => ({
+        month: m._id,
+        orders: m.orders,
+        delivered: m.delivered,
+        sales: m.sales,
+        wsales: m.wsales,
+      })),
+      wholesale: {
+        orders: agg.wholesaleCount[0]?.n || 0,
+        paid: wPaid,
+        due: wDue,
+        dueOrders: wDueOrders,
+        topParties: parties,
+      },
+      recentOrders,
+    });
+  } catch (err) {
+    console.error("❌ Failed to fetch dashboard stats:", err);
+    res.status(500).json({
+      error: "Failed to fetch dashboard stats",
+      details: err.message,
+    });
+  }
+});
+
+/**
+ * ================================
  * ORDER COUNTS (for tab badges — accurate totals across ALL pages,
  * not just the currently loaded page)
  * ================================

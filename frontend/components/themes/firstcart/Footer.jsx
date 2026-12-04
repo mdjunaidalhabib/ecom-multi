@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import cloudinaryLoader from "../../../lib/cloudinaryLoader";
 import FooterSkeleton from "../../skeletons/FooterSkeleton";
 import useShopPath, { shopHref } from "../../../hooks/useShopPath";
+import InstallAppButton from "../../pwa/InstallAppButton";
 import {
   FaFacebookF,
   FaUsers,
@@ -185,6 +186,12 @@ export default function FirstCartFooter() {
               {brand.about ||
                 "Thoughtfully sourced products, delivered with care and attention to detail."}
             </p>
+
+            {/* ✅ অ্যাপ ইনস্টল — কাস্টমার যেকোনো সময় এখান থেকে ইনস্টল করতে পারেন */}
+            <InstallAppButton
+              variant="badge"
+              className="mt-5 rounded-full bg-[var(--theme-primary)] px-4 py-2 text-white hover:bg-[var(--theme-primary-dark)]"
+            />
           </div>
 
           {/* Quick Links */}

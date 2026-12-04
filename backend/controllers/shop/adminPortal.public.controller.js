@@ -51,8 +51,18 @@ async function buildBranding(shop) {
   }
   if (!HEX_COLOR.test(accent)) accent = DEFAULT_ACCENT;
 
+  // ✅ login page-এর "ওয়েবসাইট দেখুন" লিংকের জন্য — শুধু verified ও live
+  // custom domain পাঠানো হয়; নাহলে frontend slug-based URL বানায়
+  const domainLive =
+    !!shop.domain &&
+    shop.domainStatus === "verified" &&
+    shop.domainLiveStatus === "live";
+
   const branding = {
     slug: shop.slug,
+    ...(domainLive
+      ? { domain: shop.domain, domainStatus: "verified", domainLiveStatus: "live" }
+      : {}),
     name,
     logo: navbar?.brand?.logo || shop.branding?.logo || "",
     favicon: navbar?.brand?.favicon || "",

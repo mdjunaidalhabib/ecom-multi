@@ -17,6 +17,7 @@ import AccountMenuDesktop from "./AccountMenuDesktop";
 import AccountMenuMobile from "./AccountMenuMobile";
 import CartIcon from "./CartIcon";
 import WishlistIcon from "./WishlistIcon";
+import InstallAppButton from "../pwa/InstallAppButton";
 import { useUser } from "../../context/UserContext";
 import useShopPath, { shopHref } from "../../hooks/useShopPath";
 
@@ -305,6 +306,11 @@ export default function Navbar({ initialNavbar = null }) {
                   <span>{label}</span>
                 </Link>
               ))}
+              <InstallAppButton
+                variant="row"
+                onClick={() => setMenuOpen(false)}
+                className="gap-2.5 px-3 py-2 rounded text-gray-700 hover:text-[var(--theme-primary)] hover:bg-[var(--theme-primary)]/10 transition-all duration-200"
+              />
             </motion.div>
           </>
         )}

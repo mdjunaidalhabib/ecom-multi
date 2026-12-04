@@ -28,7 +28,9 @@ export default function InvoiceRenderer({ template, order, shop, editable = fals
         : background.color || "#ffffff",
     backgroundSize: "100% 100%",
     backgroundRepeat: "no-repeat",
-    fontFamily: "'Hind Siliguri', Arial, sans-serif",
+    // next/font (root layout) ফন্টটা hashed নামে রেজিস্টার করে — CSS variable
+    // দিয়ে সেটা ধরা হয়; variable না থাকলে (যেমন অন্য কোনো কনটেক্সটে) সাধারণ নাম
+    fontFamily: "var(--font-hind-siliguri, 'Hind Siliguri'), Arial, sans-serif",
     overflow: "hidden",
     flexShrink: 0,
   };

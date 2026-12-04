@@ -6,6 +6,7 @@ import cloudinaryLoader from "../../lib/cloudinaryLoader";
 import FooterSkeleton from "../skeletons/FooterSkeleton";
 import { useEffect, useState } from "react";
 import useShopPath, { shopHref } from "../../hooks/useShopPath";
+import InstallAppButton from "../pwa/InstallAppButton";
 import {
   FaFacebookF,
   FaUsers,
@@ -147,6 +148,12 @@ export default function Footer() {
                   );
                 })}
             </div>
+
+            {/* ✅ অ্যাপ ইনস্টল — কাস্টমার যেকোনো সময় এখান থেকে ইনস্টল করতে পারেন */}
+            <InstallAppButton
+              variant="badge"
+              className="rounded-xl border border-[var(--theme-primary)]/40 bg-white/60 px-4 py-2 text-[var(--theme-primary)] hover:border-[var(--theme-primary)] hover:bg-[var(--theme-primary)] hover:text-white"
+            />
           </div>
 
           {/* Column 2: Explore Links */}

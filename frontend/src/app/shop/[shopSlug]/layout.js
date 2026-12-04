@@ -7,6 +7,7 @@ import FloatingActionButton from "../../../../components/home/FloatingActionButt
 import StorefrontChrome from "../../../../components/StorefrontChrome";
 import ShopSuspensionGuard from "../../../../components/ShopSuspensionGuard";
 import LoginNotice from "../../../../components/LoginNotice";
+import PWAProvider from "../../../../components/pwa/PWAProvider";
 import PlatformLanding from "../../../../components/platform/PlatformLanding";
 import { getProjectPageUrl } from "../../../../lib/platformProjects";
 import PlatformLegalPage from "../../../../components/platform/PlatformLegalPage";
@@ -301,15 +302,23 @@ export default async function ShopLayout({ children, params }) {
       <CartProvider>
         <ShopSuspensionGuard shopSlug={userShopSlug} />
         <LoginNotice />
-        <StorefrontChrome
-          navbar={<Navbar initialNavbar={initialNavbar} />}
-          footer={<Footer />}
-          floatingActionButton={<ContactFab />}
-          mainClassName={mainClassName}
+        {/* ✅ "অ্যাপ ইনস্টল" বাটনের অবস্থা + গাইড মডাল — থিমের Navbar-গুলো
+        components/pwa/InstallAppButton.jsx দিয়ে এটা ব্যবহার করে */}
+        <PWAProvider
+          appName={shop.branding?.title || shop.name || ""}
+          appIcon={shop.branding?.pwaIcon192 || shop.branding?.logo || ""}
           themeVars={themeVars}
         >
-          {children}
-        </StorefrontChrome>
+          <StorefrontChrome
+            navbar={<Navbar initialNavbar={initialNavbar} />}
+            footer={<Footer />}
+            floatingActionButton={<ContactFab />}
+            mainClassName={mainClassName}
+            themeVars={themeVars}
+          >
+            {children}
+          </StorefrontChrome>
+        </PWAProvider>
       </CartProvider>
     </UserProvider>
   );

@@ -13,6 +13,7 @@ import SearchBox from "../../navbar/SearchBox";
 import AccountMenuDesktop from "../../navbar/AccountMenuDesktop";
 import CartIcon from "../../navbar/CartIcon";
 import WishlistIcon from "../../navbar/WishlistIcon";
+import InstallAppButton from "../../pwa/InstallAppButton";
 import useShopPath, { shopHref } from "../../../hooks/useShopPath";
 
 // Phrases the search box types out and erases in a loop (module-level so the
@@ -240,6 +241,11 @@ export default function ShopStartNavbar() {
                     )}
                   </Link>
                 ))}
+                <InstallAppButton
+                  variant="row"
+                  onClick={() => setMenuOpen(false)}
+                  className="gap-3 rounded-lg px-3 py-3 text-sm font-medium text-[var(--theme-text)]/80 transition-colors hover:bg-[var(--theme-primary)]/10 hover:text-[var(--theme-primary)]"
+                />
               </nav>
 
               {/* Auth actions */}

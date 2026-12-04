@@ -13,6 +13,7 @@ import SearchBox from "../../navbar/SearchBox";
 import AccountMenuDesktop from "../../navbar/AccountMenuDesktop";
 import CartIcon from "../../navbar/CartIcon";
 import WishlistIcon from "../../navbar/WishlistIcon";
+import InstallAppButton from "../../pwa/InstallAppButton";
 import useShopPath, { shopHref } from "../../../hooks/useShopPath";
 
 // Phrases the search box types out and erases in a loop (module-level so the
@@ -361,6 +362,12 @@ export default function FirstCartNavbar() {
                       <ChevronRight className="h-4 w-4 text-[var(--theme-text)]/30" />
                     </Link>
                   ))}
+                  <InstallAppButton
+                    variant="row"
+                    onClick={() => setMenuOpen(false)}
+                    iconClassName="h-4 w-4 text-[var(--theme-primary)]"
+                    className="gap-3 rounded-xl px-3 py-3 text-sm font-medium text-[var(--theme-text)]/85 transition-colors hover:bg-[var(--theme-bg)]"
+                  />
                 </nav>
 
                 {phone && (

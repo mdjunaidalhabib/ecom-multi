@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import axios from "axios";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X, ChevronDown, User, LogOut, Store, Check, CalendarClock } from "lucide-react";
 import MenuBar from "./MenuBar";
 import LiveDateTime from "./LiveDateTime";
 import ThemeToggle from "./ThemeToggle";
+import InstallAppButton from "./pwa/InstallAppButton";
 import { navItems, settingsChildren } from "./menuConfig";
 import {
   useShopFeatures,
@@ -17,8 +17,8 @@ import {
   filterByPermission,
 } from "../hooks/useShopFeatures";
 import { getRoleLabel } from "../lib/roleLabel";
+import { fetchAdminSession } from "../lib/auth";
 import { formatDate } from "../lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
 
 // ✅ Header-এ সংক্ষেপে প্ল্যান-মেয়াদ badge দেখানোর জন্য — বিস্তারিত "আমার
 // প্ল্যান" পেজে (দেখুন components/Plan.jsx)। planExpiresAt না থাকলে (null)
@@ -93,12 +93,12 @@ export default function Header() {
   useEffect(() => {
     const loadAdmin = async () => {
       try {
-        const res = await axios.get("/api/admin/verify", {
-          withCredentials: true,
-        });
-        setAdmin(res.data?.admin || null);
+        // ⚡ Sidebar/AdminMainContent-এর সাথে একই verify রেসপন্স শেয়ার করা হয়
+        const session = await fetchAdminSession();
+        if (!session.ok) return;
+        setAdmin(session.data?.admin || null);
 
-        const shopList = res.data?.shops || [];
+        const shopList = session.data?.shops || [];
         setShops(shopList);
 
         if (shopList.length > 0) {
@@ -219,6 +219,7 @@ export default function Header() {
             {expiryBadge.label}
           </Link>
         )}
+        <InstallAppButton className="hidden sm:flex" />
         <ThemeToggle className="hidden sm:flex" />
         <LiveDateTime />
 
@@ -239,14 +240,9 @@ export default function Header() {
               />
             </button>
 
-            <AnimatePresence>
               {shopMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700 py-2 z-50 max-h-72 overflow-y-auto"
+                <div
+                  className="anim-drop-in absolute right-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700 py-2 z-50 max-h-72 overflow-y-auto"
                 >
                   <p className="px-3 pb-1.5 text-[11px] font-medium text-gray-400 dark:text-slate-500 uppercase tracking-wide">
                     আপনার শপসমূহ
@@ -263,9 +259,8 @@ export default function Header() {
                       )}
                     </button>
                   ))}
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
           </div>
         )}
 
@@ -292,14 +287,9 @@ export default function Header() {
             />
           </button>
 
-          <AnimatePresence>
             {profileOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.15 }}
-                className="absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700 py-2 z-50"
+              <div
+                className="anim-drop-in absolute right-0 mt-2 w-56 bg-white dark:bg-slate-900 rounded-xl shadow-lg border border-gray-100 dark:border-slate-700 py-2 z-50"
               >
                 <div className="px-3 py-2 border-b border-gray-100 dark:border-slate-700">
                   <p className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate">
@@ -327,9 +317,8 @@ export default function Header() {
                 >
                   <LogOut size={15} /> Logout
                 </button>
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
         </div>
 
         {/* ✅ মোবাইলে avatar → সরাসরি Profile */}
@@ -342,6 +331,7 @@ export default function Header() {
           <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />
         </Link>
 
+        <InstallAppButton className="flex sm:hidden" />
         <ThemeToggle className="sm:hidden" />
 
         <div className="md:hidden">
@@ -359,24 +349,15 @@ export default function Header() {
       </div>
 
       {/* মোবাইল মেনু — Sidebar-এর সাথে consistent ডার্ক থিম */}
-      <AnimatePresence>
         {menuOpen && (
           <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="fixed inset-0 bg-black z-40"
+            <div
+              className="anim-fade-in fixed inset-0 bg-black/50 z-40"
               onClick={() => setMenuOpen(false)}
             />
 
-            <motion.aside
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "tween", duration: 0.3 }}
-              className="fixed top-0 left-0 h-[100dvh] w-72 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 shadow-lg z-50 p-4 pb-[env(safe-area-inset-bottom,0px)] overflow-y-auto flex flex-col"
+            <aside
+              className="anim-drawer-in fixed top-0 left-0 h-[100dvh] w-72 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 shadow-lg z-50 p-4 pb-[env(safe-area-inset-bottom,0px)] overflow-y-auto flex flex-col"
             >
               <div className="flex items-center justify-between shrink-0 pb-4">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -409,16 +390,19 @@ export default function Header() {
                   vertical={true}
                 />
               </div>
+              <InstallAppButton
+                variant="full"
+                className="flex mt-2 !bg-orange-500/10 !border-orange-400/30 !text-orange-300 hover:!bg-orange-500/20"
+              />
               <button
                 onClick={handleLogout}
                 className="shrink-0 mt-2 w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-red-300 hover:bg-red-500/10 hover:text-red-200 transition-colors"
               >
                 <LogOut size={16} /> Logout
               </button>
-            </motion.aside>
+            </aside>
           </>
         )}
-      </AnimatePresence>
     </header>
   );
 }

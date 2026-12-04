@@ -167,3 +167,50 @@ html {
 /* ✅ আনুভূমিক scroll হয় কিন্তু scrollbar দেখা যায় না (filter chip row-এর জন্য) */
 .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ✅ Login portal — নরম entrance animation */
+@keyframes loginRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-rise {
+  animation: loginRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-rise { animation: none; }
+}
+
+/* ⚡ ছোট entrance animation — আগে framer-motion (~৪০KB+ gzip, প্রতিটা
+   পেজে লোড হতো) দিয়ে করা হতো শুধু dropdown/banner/মোবাইল মেনুর জন্য।
+   এখন pure CSS। (Tailwind v4 এর translate-* ইউটিলিটি আলাদা `translate`
+   প্রপার্টি ব্যবহার করে, তাই এখানের `transform` এর সাথে সংঘর্ষ হয় না।) */
+@keyframes adminDropIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes adminSlideDown {
+  from { opacity: 0; transform: translateY(-40px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes adminRiseIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes adminFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes adminDrawerIn {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+.anim-drop-in { animation: adminDropIn 0.15s ease-out both; }
+.anim-slide-down { animation: adminSlideDown 0.22s ease-out both; }
+.anim-rise-in { animation: adminRiseIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-fade-in { animation: adminFadeIn 0.2s ease-out both; }
+.anim-drawer-in { animation: adminDrawerIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-drop-in, .anim-slide-down, .anim-rise-in, .anim-fade-in, .anim-drawer-in {
+    animation: none;
+  }
+}

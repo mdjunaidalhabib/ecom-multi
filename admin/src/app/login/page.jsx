@@ -1,3 +1,5 @@
+import { cache } from "react";
+import { preload } from "react-dom";
 import { headers } from "next/headers";
 import LoginPortal from "../../../components/LoginPortal";
 
@@ -6,7 +8,11 @@ export const dynamic = "force-dynamic";
 // ✅ শপের নিজস্ব admin ডোমেইন (admin.<shop domain>) বা `?shop=<slug>` থেকে
 // শপের নাম/লোগো/ব্র্যান্ড রং — server-এ আনা হয় যাতে প্রথম paint থেকেই
 // সঠিক ব্র্যান্ড দেখায় (কোনো generic → branded flash নেই)।
-async function getPortalBranding(shopSlug) {
+//
+// ⚡ React cache(): generateMetadata আর page — দুজনেই এটা ডাকে; আগে প্রতি
+// লোডে backend-এ দুটো আলাদা রিকোয়েস্ট যেত। এখন একই রিকোয়েস্টের ভেতরে
+// একবারই fetch হয়, ফলাফল শেয়ার হয়।
+const getPortalBranding = cache(async function getPortalBranding(shopSlug) {
   const backend = (process.env.BACKEND_API_URL || "").replace(/\/$/, "");
   if (!backend) return { shop: null, locked: false };
 
@@ -36,7 +42,7 @@ async function getPortalBranding(shopSlug) {
   } catch {
     return { shop: null, locked: false };
   }
-}
+});
 
 export async function generateMetadata({ searchParams }) {
   const params = await searchParams;
@@ -51,6 +57,10 @@ export async function generateMetadata({ searchParams }) {
 export default async function AdminLoginPage({ searchParams }) {
   const params = await searchParams;
   const { shop, suspension, retired } = await getPortalBranding(params?.shop);
+
+  // ⚡ লোগো HTML-এর <head> থেকেই ডাউনলোড শুরু — আগে JS hydrate হওয়ার পর
+  // ক্লায়েন্টে new Image() দিয়ে লোড শুরু হতো, ততক্ষণ skeleton দেখাত
+  if (shop?.logo) preload(shop.logo, { as: "image", fetchPriority: "high" });
 
   // ✅ সরানো/বদলানো পুরনো admin domain — login ফর্ম না দেখিয়ে স্পষ্ট বার্তা
   if (retired) {

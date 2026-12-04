@@ -220,7 +220,19 @@ export default function DashboardPage() {
   const planInfo = useMyPlanInfo();
   const shopUrl = getShopPublicUrl(planInfo?.shop);
 
-  const [orders, setOrders] = useState([]);
+  // ✅ সব হিসাব এখন backend-এর /admin/orders/dashboard-stats থেকে আসে
+  // (আগে ৫০০০ অর্ডার ব্রাউজারে এনে এখানে গণনা হতো — ধীর ও ৫০০০+ এ ভুল)
+  const [topProducts, setTopProducts] = useState([]);
+  const [monthlyBuckets, setMonthlyBuckets] = useState([]);
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [totalQuantitySold, setTotalQuantitySold] = useState(0);
+  const [wholesaleSummary, setWholesaleSummary] = useState({
+    orders: 0,
+    paid: 0,
+    due: 0,
+    dueOrders: 0,
+    topParties: [],
+  });
   // 🏭 Wholesale বাকি তালিকা: সব দেখুন / সার্চ
   const [showAllDue, setShowAllDue] = useState(false);
   const [dueSearch, setDueSearch] = useState("");
@@ -262,203 +274,124 @@ export default function DashboardPage() {
   const [statusStats, setStatusStats] = useState(emptyStatusStats);
 
   useEffect(() => {
-    async function fetchOrders() {
+    let cancelled = false;
+
+    async function fetchDashboardStats() {
       try {
         setErr("");
         setLoading(true);
 
-        const res = await fetch(`${API}/admin/orders?limit=5000`, {
-          method: "GET",
-          credentials: "include",
-          cache: "no-store",
-        });
+        // ✅ ব্রাউজারের টাইমজোন পাঠানো হয় যাতে মাসভিত্তিক হিসাব আগের মতোই
+        // local time অনুযায়ী হয়
+        let tz = "Asia/Dhaka";
+        try {
+          tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz;
+        } catch {}
 
-        if (!res.ok) throw new Error("Orders fetch failed");
+        const res = await fetch(
+          `${API}/admin/orders/dashboard-stats?tz=${encodeURIComponent(tz)}`,
+          { method: "GET", credentials: "include", cache: "no-store" }
+        );
+
+        if (!res.ok) throw new Error("Dashboard stats fetch failed");
 
         const json = await res.json();
-        const data = Array.isArray(json?.orders) ? json.orders : [];
+        if (cancelled) return;
 
-        if (data.length) {
-          setOrders(data);
+        setStats({
+          totalOrders: 0,
+          totalSales: 0,
+          totalProductSales: 0,
+          totalDeliveryCharge: 0,
+          cancelledAmount: 0,
+          ...(json?.stats || {}),
+        });
 
-          // ✅ Sales/Revenue শুধু "delivered" অর্ডার থেকে গণনা হয় — এখনো
-          // deliver না হওয়া বা cancel হওয়া অর্ডারের টাকা কখনোই Sales এ যোগ হবে না।
-          const deliveredOrders = data.filter((o) => o.status === "delivered");
-          const cancelledOrders = data.filter((o) => o.status === "cancelled");
+        // fixed enum list বজায় — না থাকা status = 0
+        const statusMap = emptyStatusStats();
+        Object.entries(json?.statusStats || {}).forEach(([st, v]) => {
+          if (statusMap[st]) statusMap[st] = v;
+        });
+        setStatusStats(statusMap);
 
-          const totalOrders = data.length;
-          const totalSales = deliveredOrders.reduce(
-            (sum, o) => sum + (o.total || 0),
-            0
-          );
-          const totalProductSales = deliveredOrders.reduce(
-            (sum, o) => sum + ((o.subtotal || 0) - (o.discount || 0)),
-            0
-          );
-          const totalDeliveryCharge = deliveredOrders.reduce(
-            (sum, o) => sum + (o.deliveryCharge || 0),
-            0
-          );
-          const cancelledAmount = cancelledOrders.reduce(
-            (sum, o) => sum + (o.total || 0),
-            0
-          );
-          setStats({
-            totalOrders,
-            totalSales,
-            totalProductSales,
-            totalDeliveryCharge,
-            cancelledAmount,
-          });
+        setChannelStats({
+          online: { orders: 0, sales: 0 },
+          offline: { orders: 0, sales: 0 },
+          wholesale: { orders: 0, sales: 0 },
+          ...(json?.channelStats || {}),
+        });
 
-          // ✅ প্রতিটা status এ কতগুলো অর্ডার + সেই status এর অর্ডারগুলোর মোট টাকা (fixed enum list)
-          const statusMap = emptyStatusStats();
-
-          data.forEach((order) => {
-            const st = order.status || "pending";
-            if (statusMap[st]) {
-              statusMap[st].count += 1;
-              statusMap[st].amount += order.total || 0;
-            }
-          });
-
-          setStatusStats(statusMap);
-
-          // ✅ Online vs Offline breakdown — order count সব status থেকে,
-          // কিন্তু sales শুধু delivered অর্ডার থেকে (professional/accurate)
-          const channelMap = {
-            online: { orders: 0, sales: 0 },
-            offline: { orders: 0, sales: 0 },
-            wholesale: { orders: 0, sales: 0 },
-          };
-          // ⚠️ অজানা/পুরনো channel মান আগের মতোই "online" ধরা হয়
-          const channelOf = (order) =>
-            order.saleChannel === "offline" || order.saleChannel === "wholesale"
-              ? order.saleChannel
-              : "online";
-          data.forEach((order) => {
-            channelMap[channelOf(order)].orders += 1;
-          });
-          deliveredOrders.forEach((order) => {
-            channelMap[channelOf(order)].sales += order.total || 0;
-          });
-          setChannelStats(channelMap);
-        } else {
-          setOrders([]);
-          setStats({
-            totalOrders: 0,
-            totalSales: 0,
-            totalProductSales: 0,
-            totalDeliveryCharge: 0,
-            cancelledAmount: 0,
-          });
-          setStatusStats(emptyStatusStats());
-          setChannelStats({
-            online: { orders: 0, sales: 0 },
-            offline: { orders: 0, sales: 0 },
-            wholesale: { orders: 0, sales: 0 },
-          });
-        }
+        setTopProducts(Array.isArray(json?.topProducts) ? json.topProducts : []);
+        setMonthlyBuckets(Array.isArray(json?.monthly) ? json.monthly : []);
+        setRecentOrders(Array.isArray(json?.recentOrders) ? json.recentOrders : []);
+        setTotalQuantitySold(Number(json?.totalQuantitySold || 0));
+        setWholesaleSummary({
+          orders: 0,
+          paid: 0,
+          due: 0,
+          dueOrders: 0,
+          topParties: [],
+          ...(json?.wholesale || {}),
+        });
       } catch (error) {
-        console.error("Failed to fetch orders:", error);
-        setErr("❌ Orders load করা যায়নি");
+        console.error("Failed to fetch dashboard stats:", error);
+        if (!cancelled) setErr("❌ Orders load করা যায়নি");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
-    fetchOrders();
+    fetchDashboardStats();
+    return () => {
+      cancelled = true;
+    };
   }, [API]);
 
-  // ====== Top Products (শুধু delivered অর্ডার থেকে — প্রকৃত বিক্রি) ======
-  const topProducts = useMemo(() => {
-    const map = {};
-    orders
-      .filter((o) => o.status === "delivered")
-      .forEach((o) => {
-      o.items?.forEach((it) => {
-        if (!map[it.productId]) {
-          map[it.productId] = { name: it.name, qty: 0, revenue: 0 };
-        }
-        map[it.productId].qty += it.qty;
-        map[it.productId].revenue += (it.price || 0) * (it.qty || 0);
-      });
-      });
-    return Object.values(map)
-      .sort((a, b) => b.qty - a.qty)
-      .slice(0, 5);
-  }, [orders]);
+  // ====== মাসভিত্তিক bucket (backend থেকে, ব্রাউজারের টাইমজোনে) ======
+  const monthKeyOf = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
-  // ====== Monthly Sales (শুধু delivered অর্ডার) ======
-  const monthlySales = useMemo(() => {
+  const bucketByMonth = useMemo(() => {
     const map = {};
+    monthlyBuckets.forEach((b) => {
+      map[b.month] = b;
+    });
+    return map;
+  }, [monthlyBuckets]);
+
+  // ====== Monthly Sales (শুধু delivered অর্ডার) — গত ১২ মাস ======
+  const monthlySales = useMemo(() => {
     const now = new Date();
+    const rows = [];
     for (let i = 11; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-        2,
-        "0"
-      )}`;
-      map[key] = 0;
+      const key = monthKeyOf(new Date(now.getFullYear(), now.getMonth() - i, 1));
+      rows.push({ month: key, sales: bucketByMonth[key]?.sales || 0 });
     }
-    orders
-      .filter((o) => o.status === "delivered")
-      .forEach((o) => {
-        const d = new Date(o.createdAt);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
-          2,
-          "0"
-        )}`;
-        if (map[key] !== undefined) map[key] += o.total || 0;
-      });
-    return Object.entries(map).map(([month, sales]) => ({ month, sales }));
-  }, [orders]);
+    return rows;
+  }, [bucketByMonth]);
+
+  const growthPct = (curr, prev) => {
+    if (prev > 0) return ((curr - prev) / prev) * 100;
+    return curr > 0 ? 100 : null;
+  };
 
   // ====== This Month vs Last Month (growth %, শুধু delivered অর্ডার) ======
   const monthlyComparison = useMemo(() => {
     const now = new Date();
-    const keyOf = (d) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const thisMonthKey = keyOf(now);
-    const lastMonthKey = keyOf(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+    const cur = bucketByMonth[monthKeyOf(now)] || {};
+    const prev =
+      bucketByMonth[monthKeyOf(new Date(now.getFullYear(), now.getMonth() - 1, 1))] || {};
 
-    let thisMonthSales = 0;
-    let thisMonthOrders = 0;
-    let lastMonthSales = 0;
-    let lastMonthOrders = 0;
-
-    orders
-      .filter((o) => o.status === "delivered")
-      .forEach((o) => {
-      const key = keyOf(new Date(o.createdAt));
-      if (key === thisMonthKey) {
-        thisMonthSales += o.total || 0;
-        thisMonthOrders += 1;
-      } else if (key === lastMonthKey) {
-        lastMonthSales += o.total || 0;
-        lastMonthOrders += 1;
-      }
-      });
-
-    const growth = (curr, prev) => {
-      if (prev > 0) return ((curr - prev) / prev) * 100;
-      return curr > 0 ? 100 : null;
-    };
+    const thisMonthSales = cur.sales || 0;
+    const thisMonthOrders = cur.delivered || 0;
 
     return {
       thisMonthSales,
       thisMonthOrders,
-      salesGrowth: growth(thisMonthSales, lastMonthSales),
-      ordersGrowth: growth(thisMonthOrders, lastMonthOrders),
+      salesGrowth: growthPct(thisMonthSales, prev.sales || 0),
+      ordersGrowth: growthPct(thisMonthOrders, prev.delivered || 0),
     };
-  }, [orders]);
-
-  // ====== Recent Orders (latest 6) ======
-  const recentOrders = useMemo(() => {
-    return [...orders]
-      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-      .slice(0, 6);
-  }, [orders]);
+  }, [bucketByMonth]);
 
   // ====== Order Status Distribution (donut) ======
   const statusChartData = useMemo(() => {
@@ -469,54 +402,10 @@ export default function DashboardPage() {
     })).filter((d) => d.value > 0);
   }, [statusStats]);
 
-  // 🏭 Wholesale বাকি (due) হিসাব — cancelled/returned অর্ডার বাদ।
-  // due = total - paidAmount (backend ও Orders পেজের একই সূত্র)
-  const wholesaleSummary = useMemo(() => {
-    const all = orders.filter((o) => o.saleChannel === "wholesale");
-    const active = all.filter(
-      (o) => o.status !== "cancelled" && o.status !== "returned"
-    );
-
-    let paid = 0;
-    let due = 0;
-    let dueOrders = 0;
-    const parties = {};
-
-    active.forEach((o) => {
-      const total = Number(o.total || 0);
-      const p = Math.min(total, Math.max(0, Number(o.paidAmount || 0)));
-      const d = Math.max(0, total - p);
-      paid += p;
-      due += d;
-      if (d > 0) {
-        dueOrders += 1;
-        // নাম/ফোন দুটোই না থাকলে (পুরনো অর্ডার) ডিফল্ট "Wholesale <নম্বর>" নামে আলাদা সারি
-        const fallbackName = `Wholesale ${o.orderNumber ?? ""}`.trim();
-        const key = o.billing?.phone || o.billing?.name || `__order_${o._id || o.orderNumber}`;
-        if (!parties[key]) {
-          parties[key] = {
-            key,
-            name: o.billing?.name || fallbackName,
-            phone: o.billing?.phone || "",
-            due: 0,
-            orders: 0,
-          };
-        }
-        parties[key].due += d;
-        parties[key].orders += 1;
-      }
-    });
-
-    // সবাইকে রাখা হয় (বেশি বাকি আগে) — কতজন দেখাবে সেটা UI ঠিক করে
-    const topParties = Object.values(parties).sort((a, b) => b.due - a.due);
-
-    return { orders: all.length, paid, due, dueOrders, topParties };
-  }, [orders]);
-
   // 🏭 বাকি তালিকায় যাদের দেখাবে: সার্চ থাকলে ম্যাচ করা সবাই, নাহলে প্রথম ৫ (বা "সব দেখুন")
   const visibleDueParties = useMemo(() => {
     const q = dueSearch.trim().toLowerCase();
-    const all = wholesaleSummary.topParties;
+    const all = wholesaleSummary.topParties || [];
     if (q) {
       return all.filter(
         (p) =>
@@ -527,60 +416,24 @@ export default function DashboardPage() {
     return showAllDue ? all : all.slice(0, 5);
   }, [wholesaleSummary, dueSearch, showAllDue]);
 
-  // ✅ Avg Order Value = delivered অর্ডারে কাস্টমার গড়ে প্রকৃত কত পেমেন্ট করেছে (delivery charge সহ)
-  const deliveredOrders = useMemo(
-    () => orders.filter((o) => o.status === "delivered"),
-    [orders]
-  );
-
-
-  // ✅ Total Quantity Sold = শুধু delivered অর্ডারের আইটেম qty যোগফল (প্রকৃত বিক্রি)
-  // (একটা অর্ডারে একাধিক আইটেম, বা একটা আইটেমের একাধিক qty থাকতে পারে — তাই শুধু order count দিয়ে বোঝা যায় না)
-  const totalQuantitySold = useMemo(() => {
-    return deliveredOrders.reduce((sum, o) => {
-      const orderQty = (o.items || []).reduce(
-        (s, it) => s + (it.qty || 0),
-        0
-      );
-      return sum + orderQty;
-    }, 0);
-  }, [deliveredOrders]);
-
   // ====== শেষ ৬ মাসের trend (sparkline + growth এর জন্য) ======
   const trend = useMemo(() => {
-    const keyOf = (d) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     const now = new Date();
     const months = [];
     for (let i = 5; i >= 0; i--) {
-      months.push(keyOf(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+      months.push(monthKeyOf(new Date(now.getFullYear(), now.getMonth() - i, 1)));
     }
-    const m = {};
-    months.forEach((k) => (m[k] = { sales: 0, delivered: 0, orders: 0, wsales: 0 }));
-    orders.forEach((o) => {
-      const k = keyOf(new Date(o.createdAt));
-      if (!m[k]) return;
-      m[k].orders += 1;
-      if (o.status === "delivered") {
-        m[k].delivered += 1;
-        m[k].sales += o.total || 0;
-        if (o.saleChannel === "wholesale") m[k].wsales += o.total || 0;
-      }
-    });
-    const growth = (curr, prev) => {
-      if (prev > 0) return ((curr - prev) / prev) * 100;
-      return curr > 0 ? 100 : null;
-    };
-    const cur = m[months[5]];
-    const prev = m[months[4]];
+    const at = (k) => bucketByMonth[k] || { sales: 0, orders: 0, wsales: 0 };
+    const cur = at(months[5]);
+    const prev = at(months[4]);
     return {
-      sales: months.map((k) => ({ v: m[k].sales })),
-      orders: months.map((k) => ({ v: m[k].orders })),
-      wholesale: months.map((k) => ({ v: m[k].wsales })),
-      ordersGrowth: growth(cur.orders, prev.orders),
-      wholesaleGrowth: growth(cur.wsales, prev.wsales),
+      sales: months.map((k) => ({ v: at(k).sales || 0 })),
+      orders: months.map((k) => ({ v: at(k).orders || 0 })),
+      wholesale: months.map((k) => ({ v: at(k).wsales || 0 })),
+      ordersGrowth: growthPct(cur.orders || 0, prev.orders || 0),
+      wholesaleGrowth: growthPct(cur.wsales || 0, prev.wsales || 0),
     };
-  }, [orders]);
+  }, [bucketByMonth]);
 
   // ====== উপরের ৪টা বড় KPI card ======
   const heroCards = useMemo(() => {
