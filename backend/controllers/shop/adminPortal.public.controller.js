@@ -24,7 +24,7 @@ async function buildBranding(shop) {
   if (cached !== undefined) return cached;
 
   const navbar = await Navbar.findOne({ shopId: shop._id })
-    .select("brand.name brand.logo brand.favicon")
+    .select("brand.name brand.logo brand.favicon brand.pwaIcon192 brand.pwaIcon512")
     .setOptions({ skipTenantScope: true })
     .lean();
 
@@ -66,6 +66,10 @@ async function buildBranding(shop) {
     name,
     logo: navbar?.brand?.logo || shop.branding?.logo || "",
     favicon: navbar?.brand?.favicon || "",
+    // ✅ logo আপলোডের সময় বানানো square PWA আইকন — admin অ্যাপ ইনস্টল
+    // করলে হোম স্ক্রিন/ডেস্কটপে শপের নিজস্ব আইকন দেখায়
+    pwaIcon192: navbar?.brand?.pwaIcon192 || "",
+    pwaIcon512: navbar?.brand?.pwaIcon512 || "",
     accent,
   };
   cacheSet(cacheKey, branding, BRANDING_CACHE_TTL_MS);

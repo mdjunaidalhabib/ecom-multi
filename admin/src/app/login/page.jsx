@@ -46,11 +46,36 @@ const getPortalBranding = cache(async function getPortalBranding(shopSlug) {
 
 export async function generateMetadata({ searchParams }) {
   const params = await searchParams;
-  const { shop } = await getPortalBranding(params?.shop);
+  const { shop, locked } = await getPortalBranding(params?.shop);
+
+  // ✅ শপের নিজস্ব admin domain-এ iPhone/iPad-এর "Add to Home Screen" যেন
+  // শপের নাম ও আইকনে হয় (Android/ডেস্কটপ manifest.webmanifest থেকে পায়)।
+  // shared host-এ `?shop=` দিয়ে খুললে নয় — সেখানে অ্যাপটা সব শপের জন্য একটাই।
+  const appTitle = locked && shop?.name ? `${shop.name} Admin` : null;
+  const appleIcon = locked ? shop?.pwaIcon192 || "" : "";
+
   return {
     title: shop?.name ? `${shop.name} — Admin Login` : "Shop Admin Login",
     robots: { index: false, follow: false },
-    ...(shop?.favicon ? { icons: { icon: shop.favicon } } : {}),
+    ...(appTitle
+      ? {
+          applicationName: appTitle,
+          appleWebApp: { capable: true, title: appTitle, statusBarStyle: "default" },
+        }
+      : {}),
+    ...(shop?.favicon || appleIcon
+      ? {
+          icons: {
+            // Next metadata-র `icons` পুরোটা বদলে যায় — favicon না থাকলে
+            // layout-এর ডিফল্টটাই আবার দিতে হয়
+            icon: shop?.favicon || [
+              { url: "/favicon.ico", sizes: "any" },
+              { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+            ],
+            ...(appleIcon ? { apple: [{ url: appleIcon, sizes: "192x192" }] } : {}),
+          },
+        }
+      : {}),
   };
 }
 

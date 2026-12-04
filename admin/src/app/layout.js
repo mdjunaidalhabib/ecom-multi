@@ -46,6 +46,11 @@ const hindSiliguri = Hind_Siliguri({
   variable: "--font-hind-siliguri",
 });
 
+// ✅ ব্রাউজারের install prompt অনেক সময় React hydrate হওয়ার আগেই চলে আসে
+// (বিশেষ করে হালকা login পেজে) — তখন PWAProvider-এর listener সেটা পায় না
+// আর "অ্যাপ ইনস্টল" বাটন একবারে ক্লিকে কাজ করে না। তাই আগেই ধরে রাখা হয়।
+const EARLY_INSTALL_PROMPT_SCRIPT = `window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__adminInstallEvent=e;});window.addEventListener('appinstalled',function(){window.__adminInstallEvent=null;});`;
+
 const NO_FLASH_THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('admin-theme');if(t==='dark'){document.documentElement.classList.add('dark');}}catch(e){}})();`;
 
 export default function AdminLayout({ children }) {
@@ -61,6 +66,7 @@ export default function AdminLayout({ children }) {
         fonts.googleapis.com লিংক render-blocking ছিল, আর CSP-র style-src
         'self' production-এ সেটা আটকে দিত (ফন্ট আসলে লোডই হতো না)। */}
         <script dangerouslySetInnerHTML={{ __html: NO_FLASH_THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_INSTALL_PROMPT_SCRIPT }} />
       </head>
 
       <body suppressHydrationWarning>

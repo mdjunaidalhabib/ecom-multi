@@ -22,13 +22,16 @@ function getRequestHost(req) {
     .split(":")[0];
 }
 
-async function getShopName(host) {
-  if (!BACKEND_API_URL || !host) return "";
+const EMPTY_SHOP = { name: "", icon192: "", icon512: "" };
+
+// ✅ শপের নাম + logo থেকে বানানো PWA আইকন (192/512)
+async function getShopBranding(host) {
+  if (!BACKEND_API_URL || !host) return EMPTY_SHOP;
 
   const hit = cache.get(host);
-  if (hit && hit.expires > Date.now()) return hit.name;
+  if (hit && hit.expires > Date.now()) return hit.shop;
 
-  let name = "";
+  let shop = EMPTY_SHOP;
   try {
     const res = await fetch(`${BACKEND_API_URL}/admin-portal/branding`, {
       headers: { "x-admin-host": host, accept: "application/json" },
@@ -38,14 +41,39 @@ async function getShopName(host) {
     if (res.ok) {
       const data = await res.json();
       // শুধু শপের নিজস্ব admin host-এ (locked) শপের নাম — shared host-এ নয়
-      if (data?.locked && data?.shop?.name) name = String(data.shop.name).trim();
+      if (data?.locked && data?.shop) {
+        shop = {
+          name: String(data.shop.name || "").trim(),
+          icon192: data.shop.pwaIcon192 || "",
+          icon512: data.shop.pwaIcon512 || "",
+        };
+      }
     }
   } catch {
-    name = "";
+    shop = EMPTY_SHOP;
   }
 
-  cache.set(host, { name, expires: Date.now() + CACHE_TTL_MS });
-  return name;
+  cache.set(host, { shop, expires: Date.now() + CACHE_TTL_MS });
+  return shop;
+}
+
+const DEFAULT_ICONS = [
+  { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+  { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+  { src: "/icons/maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+  { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+];
+
+// দুটো সাইজই থাকলে তবেই শপের আইকন — একটা থাকলে প্ল্যাটফর্মের আইকনের সাথে
+// মিশে ভুল ব্র্যান্ডিং দেখাতে পারত। backend আইকনগুলো safe-zone padding সহ
+// বানায় (brandIconService), তাই maskable হিসেবেও চলে।
+function buildIcons({ icon192, icon512 }) {
+  if (!icon192 || !icon512) return DEFAULT_ICONS;
+  return [
+    { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: icon512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ];
 }
 
 // home screen-এ লেবেল ছোট থাকে (~12 অক্ষর) — লম্বা নাম কেটে দেওয়া হয়
@@ -55,7 +83,8 @@ function toShortName(name) {
 }
 
 export async function GET(req) {
-  const shopName = await getShopName(getRequestHost(req));
+  const shop = await getShopBranding(getRequestHost(req));
+  const shopName = shop.name;
 
   const manifest = {
     id: "/",
@@ -74,12 +103,7 @@ export async function GET(req) {
     theme_color: "#ffffff",
     categories: ["business", "productivity", "shopping"],
     prefer_related_applications: false,
-    icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
+    icons: buildIcons(shop),
     shortcuts: [
       {
         name: "ড্যাশবোর্ড",
@@ -112,6 +136,7 @@ export async function GET(req) {
       "content-type": "application/manifest+json; charset=utf-8",
       // host অনুযায়ী আলাদা — CDN/browser ৫ মিনিট রাখতে পারে
       "cache-control": "public, max-age=300",
+      Vary: "Host, X-Forwarded-Host",
     },
   });
 }

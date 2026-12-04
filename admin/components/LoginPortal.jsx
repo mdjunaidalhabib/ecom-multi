@@ -772,7 +772,7 @@ export default function LoginPortal({
             </div>
 
             {/* ✅ পাবলিক PWA ইনস্টল — লগইন ছাড়াই অ্যাপ ইনস্টল করা যায় */}
-            <LoginInstallCard accent={accent} rgbStr={rgbStr} className="mt-5" />
+            <LoginInstallCard accent={accent} rgbStr={rgbStr} brand={brand} className="mt-5" />
 
             {/* মোবাইল / ট্যাবলেট: শপের ওয়েবসাইট */}
             {storeUrl && (
