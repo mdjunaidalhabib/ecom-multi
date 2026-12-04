@@ -72,6 +72,16 @@ const RAW_SHOP_BASE_URL = (process.env.NEXT_PUBLIC_SHOP_BASE_URL || "").trim();
 const SHOP_BASE_URL = RAW_SHOP_BASE_URL
   ? (/^https?:\/\//i.test(RAW_SHOP_BASE_URL) ? RAW_SHOP_BASE_URL : `https://${RAW_SHOP_BASE_URL}`).replace(/\/+$/, "")
   : "";
+// ✅ Shop Admin portal-এর আলাদা ডোমেইন (shop.adminDomain) — backend sweep নিজে
+// থেকেই DNS চেক করে Coolify-তে attach করে (adminDomainService.js)।
+const ADMIN_DOMAIN_STATUS = {
+  live: { label: "লাইভ", className: "bg-green-50 text-green-700 border-green-200 dark:bg-green-500/10 dark:text-green-400 dark:border-green-500/30" },
+  attached: { label: "SSL সেটআপ হচ্ছে", className: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-400 dark:border-sky-500/30" },
+  dns_ready: { label: "DNS ঠিক — Coolify-তে যোগ করুন", className: "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400 dark:border-orange-500/30" },
+  failed: { label: "Attach ব্যর্থ — আবার চেষ্টা হবে", className: "bg-red-50 text-red-700 border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/30" },
+  pending_dns: { label: "A record দরকার", className: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30" },
+};
+
 function getShopPublicUrl(shop) {
   return shop.domain ? `https://${shop.domain}` : `${SHOP_BASE_URL}/shop/${shop.slug}`;
 }
@@ -110,6 +120,7 @@ export default function Shops() {
     name: "",
     slug: "",
     domain: "",
+    adminDomain: "",
     contactEmail: "",
     contactPhone: "",
     plan: "starter",
@@ -129,6 +140,7 @@ export default function Shops() {
   const [deletingShop, setDeletingShop] = useState(false);
 
   const [verifyingId, setVerifyingId] = useState(null);
+  const [verifyingAdminId, setVerifyingAdminId] = useState(null);
 
   // ---- Admins management ----
   const [adminsModal, setAdminsModal] = useState(null); // shop being managed
@@ -248,6 +260,7 @@ export default function Shops() {
       name: "",
       slug: "",
       domain: "",
+      adminDomain: "",
       contactEmail: "",
       contactPhone: "",
       plan: "starter",
@@ -269,6 +282,7 @@ export default function Shops() {
       name: shop.name || "",
       slug: shop.slug || "",
       domain: shop.domain || "",
+      adminDomain: shop.adminDomain || "",
       contactEmail: shop.contactEmail || "",
       contactPhone: shop.contactPhone || "",
       plan: shop.plan || "starter",
@@ -336,7 +350,8 @@ export default function Shops() {
         const nextErrors = {};
         if (message.includes("নাম")) nextErrors.name = true;
         if (message.includes("Slug")) nextErrors.slug = true;
-        if (message.includes("ডোমেইন")) nextErrors.domain = true;
+        if (message.includes("Admin")) nextErrors.adminDomain = true;
+        else if (message.includes("ডোমেইন")) nextErrors.domain = true;
         if (message.includes("মেয়াদকাল")) nextErrors.customDays = true;
         setShopErrors(nextErrors);
         setToast({ message, type: "error" });
@@ -459,25 +474,31 @@ export default function Shops() {
         message: data?.message || (res.ok ? "চেক করা হয়েছে" : "❌ সমস্যা হয়েছে"),
         type: data?.verified ? "success" : "error",
       });
-      if (data?.adminDomainSetup) {
-        const setup = data.adminDomainSetup;
-        const note = !setup.dnsVerified
-          ? `Admin URL ${setup.domain}: registrar-এ admin A record VPS IP-তে point করুন।`
-          : setup.coolify?.ok
-            ? `Admin URL ${setup.domain} Coolify-তে যুক্ত হয়েছে; SSL চালু হতে কিছু সময় লাগতে পারে।`
-            : setup.coolify?.attempted
-              ? `Admin DNS ঠিক, কিন্তু Coolify-তে যোগ করা যায়নি: ${setup.coolify.error || "configuration check করুন"}.`
-              : "Admin DNS ঠিক, কিন্তু Coolify API credentials বা COOLIFY_ADMIN_APP_UUID কনফিগার করা নেই।";
-        setToast((current) => ({
-          ...current,
-          message: `${current?.message || ""} ${note}`,
-        }));
-      }
       loadShops();
     } catch {
       setToast({ message: "❌ Server error", type: "error" });
     } finally {
       setVerifyingId(null);
+    }
+  };
+
+  // ================== VERIFY ADMIN DOMAIN (আলাদা) ==================
+  const handleVerifyAdminDomain = async (shop) => {
+    setVerifyingAdminId(shop._id);
+    try {
+      const res = await fetch(`/api/admin/shops/${shop._id}/verify-admin-domain`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      setToast({
+        message: data?.message || (res.ok ? "চেক করা হয়েছে" : "❌ সমস্যা হয়েছে"),
+        type: data?.live || data?.adminDomainSetup?.coolify?.ok ? "success" : "error",
+      });
+      loadShops();
+    } catch {
+      setToast({ message: "❌ Server error", type: "error" });
+    } finally {
+      setVerifyingAdminId(null);
     }
   };
 
@@ -739,18 +760,47 @@ export default function Shops() {
                   </div>
                 )}
 
-                {shop.domain && (
+                {shop.adminDomain ? (
                   <div className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-slate-400">
-                    <Globe size={15} className="shrink-0" />
-                    <span>Admin panel:</span>
+                    <ShieldCheck size={15} className="shrink-0" />
+                    <span className="shrink-0">Admin:</span>
                     <a
-                      href={`https://admin.${shop.domain}`}
+                      href={`https://${shop.adminDomain}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="truncate hover:text-rose-600 dark:hover:text-rose-400 hover:underline"
                     >
-                      admin.{shop.domain}
+                      {shop.adminDomain}
                     </a>
+                    {(() => {
+                      const st =
+                        ADMIN_DOMAIN_STATUS[shop.adminDomainStatus] ||
+                        ADMIN_DOMAIN_STATUS.pending_dns;
+                      return (
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${st.className}`}
+                          title="DNS ঠিক হলে প্রতি ১০ মিনিটে অটোমেটিক চেক ও সেটআপ হয়"
+                        >
+                          {st.label}
+                        </span>
+                      );
+                    })()}
+                    <button
+                      onClick={() => handleVerifyAdminDomain(shop)}
+                      disabled={verifyingAdminId === shop._id}
+                      title="Admin ডোমেইন আবার চেক করুন"
+                      className="ml-auto shrink-0 text-gray-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <RefreshCw
+                        size={14}
+                        className={verifyingAdminId === shop._id ? "animate-spin" : ""}
+                      />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-sm text-gray-500 dark:text-slate-400">
+                    <ShieldCheck size={15} className="shrink-0" />
+                    Admin ডোমেইন নেই — shared admin লিংক দিয়ে লগইন
                   </div>
                 )}
 
@@ -939,6 +989,36 @@ export default function Shops() {
                 />
                 <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
                   https://, www. লাগবে না — শুধু ডোমেইন নেম (যেমন: shop1.com)। খালি রাখলে শপ platform-এর নিজস্ব লিংক (/shop/slug) দিয়ে চলবে, পরে যেকোনো সময় কাস্টম ডোমেইন যোগ করা যাবে।
+                </p>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-gray-700 dark:text-slate-300">Admin প্যানেল ডোমেইন <span className="text-gray-400 font-normal">(ঐচ্ছিক, আলাদা)</span></label>
+                <input
+                  value={form.adminDomain}
+                  onChange={(e) => {
+                    setForm((f) => ({ ...f, adminDomain: e.target.value }));
+                    setShopErrors((prev) => ({ ...prev, adminDomain: false }));
+                  }}
+                  className={`w-full border rounded-lg px-3 py-2 mt-1 outline-none bg-white dark:bg-slate-800 text-gray-900 dark:text-slate-100 ${shopErrors.adminDomain ? "border-red-500 dark:border-red-500/60 bg-red-50 dark:bg-red-500/10 focus:ring-2 focus:ring-red-200 dark:focus:ring-red-500/20" : "border-gray-300 dark:border-slate-600 focus:ring-2 focus:ring-rose-200 dark:focus:ring-rose-500/20"}`}
+                  placeholder={form.domain.trim() ? `admin.${form.domain.trim().replace(/^https?:\/\//, "").replace(/^www\./, "")}` : "admin.shop1.com"}
+                />
+                {!form.adminDomain.trim() && form.domain.trim() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        adminDomain: `admin.${f.domain.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "")}`,
+                      }))
+                    }
+                    className="mt-1.5 text-xs font-medium text-rose-600 hover:underline dark:text-rose-400"
+                  >
+                    + admin.{form.domain.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "")} ব্যবহার করুন
+                  </button>
+                )}
+                <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+                  শপের ডোমেইন থেকে সম্পূর্ণ আলাদা — যেকোনো ডোমেইন/সাবডোমেইন দেওয়া যায় (যেমন admin.shop1.com বা panel.mybrand.com)। এর A record সার্ভারের IP-তে দিলেই বাকিটা (Coolify attach + SSL) অটোমেটিক হবে। খালি রাখলে বা মুছে দিলে শপ shared admin লিংক দিয়ে লগইন করবে।
                 </p>
               </div>
 

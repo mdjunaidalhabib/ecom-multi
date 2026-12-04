@@ -5,6 +5,7 @@ import { isPlanExpired } from "../utils/planExpiry.js";
 
 const DOMAIN_CACHE_PREFIX = "shop-by-domain:";
 const SLUG_CACHE_PREFIX = "shop-by-slug:";
+const ADMIN_DOMAIN_CACHE_PREFIX = "shop-by-admin-domain:";
 const SHOP_CACHE_TTL_MS = 60 * 1000; // 60s — শপের status/domain বদলালে admin controller নিজেই invalidate করবে (নিচে দেখুন), তাই এই TTL মূলত extra safety
 const NOT_FOUND_CACHE_TTL_MS = 30 * 1000; // ভুল/অচেনা ডোমেইনে বারবার হিট হলে (bot/scan) সেটাও অল্প সময়ের জন্য cache করে DB বাঁচানো হয়
 
@@ -13,7 +14,10 @@ const NOT_FOUND_CACHE_TTL_MS = 30 * 1000; // ভুল/অচেনা ডোম
  * পুরনো cache entry (domain-key এবং slug-key দুটোই) সাথে সাথে বাতিল করার জন্য
  * এই ফাংশন কল করা হয়।
  */
-export function invalidateShopCache({ domain, slug } = {}) {
+export function invalidateShopCache({ domain, slug, adminDomain } = {}) {
+  if (adminDomain) {
+    cacheDelete(ADMIN_DOMAIN_CACHE_PREFIX + adminDomain.toString().toLowerCase());
+  }
   if (domain) {
     cacheDelete(
       DOMAIN_CACHE_PREFIX + domain.toString().toLowerCase().replace(/^www\./, ""),
@@ -30,7 +34,7 @@ export function invalidateShopCache({ domain, slug } = {}) {
  * resolveShopByDomain আর isKnownShopDomain দুটোই এই একই cached lookup
  * ব্যবহার করে, যাতে duplicate query logic না থাকে।
  */
-async function findShopByDomain(domain) {
+export async function findShopByDomain(domain) {
   const cacheKey = DOMAIN_CACHE_PREFIX + domain;
   let shop = cacheGet(cacheKey);
 
@@ -38,6 +42,38 @@ async function findShopByDomain(domain) {
     shop = await Shop.findOne({ domain });
     // null-ও cache করা হয় (negative caching) যাতে অচেনা ডোমেইনে বারবার
     // হিট হলেও (bot/misconfigured DNS) DB-তে বারবার query না যায়
+    cacheSet(cacheKey, shop, shop ? SHOP_CACHE_TTL_MS : NOT_FOUND_CACHE_TTL_MS);
+  }
+
+  return shop;
+}
+
+/**
+ * ✅ findShopByAdminDomain — Shop Admin portal-এর আলাদা ডোমেইন (Shop.adminDomain)
+ * দিয়ে cache-সহ শপ খোঁজে (দেখুন tenancy/adminHostResolver.js)।
+ */
+export async function findShopByAdminDomain(adminDomain) {
+  const cacheKey = ADMIN_DOMAIN_CACHE_PREFIX + adminDomain;
+  let shop = cacheGet(cacheKey);
+
+  if (shop === undefined) {
+    shop = await Shop.findOne({ adminDomain });
+    cacheSet(cacheKey, shop, shop ? SHOP_CACHE_TTL_MS : NOT_FOUND_CACHE_TTL_MS);
+  }
+
+  return shop;
+}
+
+/**
+ * ✅ findShopBySlug — slug দিয়ে cache-সহ শপ খোঁজে (path-based storefront ও
+ * shop admin portal-এর wildcard subdomain/`?shop=` lookup দুটোই ব্যবহার করে)।
+ */
+export async function findShopBySlug(slug) {
+  const cacheKey = SLUG_CACHE_PREFIX + slug;
+  let shop = cacheGet(cacheKey);
+
+  if (shop === undefined) {
+    shop = await Shop.findOne({ slug });
     cacheSet(cacheKey, shop, shop ? SHOP_CACHE_TTL_MS : NOT_FOUND_CACHE_TTL_MS);
   }
 
@@ -100,13 +136,7 @@ export async function resolveShopByDomain(req, res, next) {
     let shop;
 
     if (slug) {
-      const cacheKey = SLUG_CACHE_PREFIX + slug;
-      shop = cacheGet(cacheKey);
-
-      if (shop === undefined) {
-        shop = await Shop.findOne({ slug });
-        cacheSet(cacheKey, shop, shop ? SHOP_CACHE_TTL_MS : NOT_FOUND_CACHE_TTL_MS);
-      }
+      shop = await findShopBySlug(slug);
 
       if (!shop) {
         return res

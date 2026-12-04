@@ -71,6 +71,22 @@ function stripForeignAdminCookie(headers) {
   }
 }
 
+// ✅ শপের নিজস্ব admin ডোমেইন (admin.<shop domain>) — ব্রাউজারের আসল host
+// backend-কে জানানো হয়, যাতে login/প্রতিটা request সেই শপেই scope হয় এবং
+// login page শপের নাম/লোগো দেখাতে পারে (দেখুন backend adminHostResolver.js)।
+// ক্লায়েন্টের পাঠানো x-admin-host সবসময় overwrite হয়।
+function applyAdminHostHeader(headers, req) {
+  const host =
+    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    req.headers.get("host") ||
+    "";
+  if (host) {
+    headers.set("x-admin-host", host);
+  } else {
+    headers.delete("x-admin-host");
+  }
+}
+
 function rewriteLocationHeader(location, req) {
   if (!location) return location;
 
@@ -96,6 +112,7 @@ async function proxy(req, context) {
 
   try {
     const headers = copyRequestHeaders(req);
+    applyAdminHostHeader(headers, req);
 
     if (path === "admin/login") {
       headers.delete("cookie");

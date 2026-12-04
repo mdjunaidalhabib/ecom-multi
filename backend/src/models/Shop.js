@@ -61,6 +61,28 @@ const shopSchema = new mongoose.Schema(
     },
     domainLiveCheckedAt: { type: Date, default: null },
 
+    // ✅ Shop Admin Portal-এর আলাদা ডোমেইন — শপের storefront ডোমেইন থেকে
+    // সম্পূর্ণ স্বাধীন, আলাদাভাবে যোগ/বদল/মুছে ফেলা যায় (যেমন
+    // "admin.shop1.com" বা "panel.mybrand.com")। ঐচ্ছিক — না থাকলে শপ
+    // platform-এর shared admin URL দিয়েই লগইন করে। DNS ঠিক হলে background
+    // sweep নিজে থেকেই Coolify-র Admin app-এ attach করে
+    // (দেখুন services/adminDomainService.js)।
+    adminDomain: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+      default: undefined,
+    },
+    adminDomainStatus: {
+      type: String,
+      enum: ["pending_dns", "dns_ready", "failed", "attached", "live"],
+      default: "pending_dns",
+    },
+    adminDomainCheckedAt: { type: Date, default: null },
+    adminDomainAttachedAt: { type: Date, default: null },
+
     status: {
       type: String,
       enum: ["active", "suspended", "trial"],

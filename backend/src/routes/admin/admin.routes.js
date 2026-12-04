@@ -36,7 +36,10 @@ router.get("/verify", protect, async (req, res) => {
     // superadmin-এর নিজস্ব কোনো শপ থাকে না, তাই খালি array।
     let shops = [];
     if (freshAdmin.role !== "superadmin") {
-      const { usableShops } = await getAdminShopAccess(freshAdmin);
+      // protect middleware-এর scope মানা হয় — শপের নিজস্ব admin ডোমেইনে
+      // শুধু সেই শপটাই আসে (শপ-সুইচার তখন লুকানো থাকে)
+      const usableShops =
+        req.usableShops || (await getAdminShopAccess(freshAdmin)).usableShops;
       shops = usableShops.map((s) => ({ id: String(s._id), name: s.name }));
     }
 
@@ -44,6 +47,7 @@ router.get("/verify", protect, async (req, res) => {
       message: "✅ Auth verified",
       admin: freshAdmin,
       shops,
+      lockedShopId: req.lockedShopId || null,
     });
   } catch (error) {
     console.error("Verify Error:", error);

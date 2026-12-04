@@ -4,6 +4,12 @@ import {
   buildSuspendedShopResponse,
   getAdminShopAccess,
 } from "../../src/utils/adminShopAccess.js";
+import {
+  getAdminHostFromReq,
+  isRecognizedAdminHost,
+  RETIRED_ADMIN_HOST_RESPONSE,
+  resolveShopForAdminRequest,
+} from "../../src/tenancy/adminHostResolver.js";
 import { UAParser } from "ua-parser-js";
 import geoip from "geoip-lite";
 
@@ -55,10 +61,15 @@ async function trackLogin(admin, req) {
 async function loginByPortal(
   req,
   res,
-  { allowedRoles, wrongPortalMessage, errorType, cookieName }
+  { allowedRoles, wrongPortalMessage, errorType, cookieName, lockToHostShop = false }
 ) {
   try {
     const { email, password } = req.body || {};
+
+    // ✅ সরানো/বদলানো পুরনো admin domain থেকে লগইন বন্ধ
+    if (lockToHostShop && !(await isRecognizedAdminHost(getAdminHostFromReq(req)))) {
+      return res.status(403).json(RETIRED_ADMIN_HOST_RESPONSE);
+    }
 
     if (!email || !password) {
       return res.status(400).json({
@@ -113,6 +124,34 @@ async function loginByPortal(
     // notice. The suspension reason is kept private to the Super Admin panel.
     if (admin.role !== "superadmin") {
       const shopAccess = await getAdminShopAccess(admin);
+
+      // ✅ শপের নিজস্ব admin ডোমেইন (admin.<domain>) থেকে লগইন — শুধু সেই
+      // শপের admin/staff ঢুকতে পারবে, অন্য শপের অ্যাকাউন্ট না।
+      const hostShop = lockToHostShop
+        ? await resolveShopForAdminRequest(req)
+        : null;
+      if (hostShop) {
+        const hostShopId = String(hostShop._id);
+        const assigned = shopAccess.assignedShops.some(
+          (shop) => String(shop._id) === hostShopId,
+        );
+        if (!assigned) {
+          res.clearCookie(cookieName, { path: "/" });
+          return res.status(403).json({
+            success: false,
+            message: `এই অ্যাকাউন্টটি "${hostShop.name}" শপের সাথে যুক্ত নয়। আপনার নিজের শপের admin লিংক থেকে লগইন করুন।`,
+            errorType: "WRONG_SHOP_PORTAL",
+          });
+        }
+        if (!shopAccess.usableShopIds.includes(hostShopId)) {
+          res.clearCookie(cookieName, { path: "/" });
+          const blockedShop =
+            shopAccess.suspendedShops.find(
+              (shop) => String(shop._id) === hostShopId,
+            ) || hostShop;
+          return res.status(403).json(buildSuspendedShopResponse(blockedShop));
+        }
+      }
 
       if (shopAccess.usableShopIds.length === 0) {
         res.clearCookie(cookieName, { path: "/" });
@@ -173,6 +212,7 @@ export const loginAdmin = (req, res) =>
       "Super Admin অ্যাকাউন্ট দিয়ে এখানে লগইন করা যাবে না। Super Admin Login ব্যবহার করুন।",
     errorType: "SUPER_ADMIN_PORTAL_REQUIRED",
     cookieName: "admin_token",
+    lockToHostShop: true,
   });
 
 // Super admin portal login: /super-admin/login

@@ -1,3 +1,4 @@
+import { getShopAdminUrl } from "../../src/tenancy/adminHostResolver.js";
 import { provisionShop, revokeProvision, summarizeShop, ProvisionError } from "../../src/services/shopProvisionService.js";
 
 // POST /integration/provision-shop  (header: x-integration-key)
@@ -20,7 +21,7 @@ export const provisionShopController = async (req, res) => {
       result: out.result, // created | renewed | already_processed
       shop: summarizeShop(out.shop),
       storeUrl: platformUrl ? `${platformUrl}/shop/${out.shop.slug}` : "",
-      adminUrl: process.env.SHOP_ADMIN_URL || "",
+      adminUrl: getShopAdminUrl(out.shop) || process.env.SHOP_ADMIN_URL || "",
       admin: {
         email: out.adminEmail,
         // customer = চেকআউটে কাস্টমারের নিজের দেওয়া | existing = আগের অ্যাকাউন্ট (পাসওয়ার্ড বদলায়নি)

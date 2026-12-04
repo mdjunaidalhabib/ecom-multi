@@ -5,6 +5,12 @@ import {
   getAdminShopAccess,
 } from "../utils/adminShopAccess.js";
 import { METHOD_TO_ACTION } from "../constants/staffPermissions.js";
+import {
+  getAdminHostFromReq,
+  isRecognizedAdminHost,
+  RETIRED_ADMIN_HOST_RESPONSE,
+  resolveShopForAdminRequest,
+} from "../tenancy/adminHostResolver.js";
 
 // Protect API route
 export const protect = async (req, res, next) => {
@@ -42,6 +48,12 @@ export const protect = async (req, res, next) => {
     // Re-check shop access on every protected request so an old token cannot
     // keep working after the assigned shop is deleted or suspended.
     if (admin.role !== "superadmin") {
+      // ✅ সরানো/বদলানো পুরনো admin domain দিয়ে আসা request — portal বন্ধ
+      if (!(await isRecognizedAdminHost(getAdminHostFromReq(req)))) {
+        res.clearCookie("admin_token", { path: "/" });
+        return res.status(403).json(RETIRED_ADMIN_HOST_RESPONSE);
+      }
+
       const shopAccess = await getAdminShopAccess(admin);
 
       if (shopAccess.usableShopIds.length === 0) {
@@ -60,12 +72,33 @@ export const protect = async (req, res, next) => {
         });
       }
 
+      let usableShops = shopAccess.usableShops;
+
+      // ✅ শপের নিজস্ব admin ডোমেইন (admin.<domain>) থেকে আসা request শুধু
+      // সেই শপেই scope হয় — শপ-সুইচার/active_shop_id কুকি যাই থাকুক।
+      const hostShop = await resolveShopForAdminRequest(req);
+      if (hostShop) {
+        const hostShopId = String(hostShop._id);
+        usableShops = usableShops.filter(
+          (shop) => String(shop._id) === hostShopId,
+        );
+        if (usableShops.length === 0) {
+          res.clearCookie("admin_token", { path: "/" });
+          return res.status(403).json({
+            success: false,
+            message: "এই অ্যাকাউন্টটি এই শপের admin portal-এর জন্য নয়",
+            errorType: "WRONG_SHOP_PORTAL",
+          });
+        }
+        req.lockedShopId = hostShopId;
+      }
+
       // requireShopContext uses this list so a suspended shop can never be
       // selected as the default when another assigned shop is still active.
-      req.usableShopIds = shopAccess.usableShopIds;
+      req.usableShopIds = usableShops.map((shop) => String(shop._id));
       // ✅ full shop docs (id/name/status/storageNumber) — requireShopContext
       // এখান থেকে active shop-এর storageNumber বের করে (R2 storage key-এর জন্য)
-      req.usableShops = shopAccess.usableShops;
+      req.usableShops = usableShops;
     }
 
     req.admin = admin;

@@ -15,6 +15,41 @@ import { getPlanFeatures } from "../../src/services/planFeatureService.js";
 import Plan from "../../src/models/Plan.js";
 import Theme from "../../src/models/Theme.js";
 import {
+  checkShopDomainLive,
+  attachDomainToCoolify,
+  detachDomainsFromCoolify,
+} from "../../src/services/coolifyDomainService.js";
+
+/**
+ * শপের domain বদলানো/মোছার পর পুরনো domain Coolify থেকে সরানো — background-এ
+ * চলে (restart-এ কয়েক সেকেন্ড লাগে, তাই super-admin-এর response আটকে রাখা হয় না)।
+ */
+function detachOldDomainsInBackground({ oldDomain, oldAdminDomain }) {
+  if (oldDomain) {
+    detachDomainsFromCoolify([oldDomain, `www.${oldDomain}`], {
+      appUuid:
+        process.env.COOLIFY_FRONTEND_APP_UUID || process.env.COOLIFY_APP_UUID,
+    }).then((r) => {
+      if (r.attempted && !r.ok) {
+        console.error(`❌ পুরনো storefront domain ${oldDomain} Coolify থেকে সরানো যায়নি:`, r.error);
+      }
+    });
+  }
+  if (oldAdminDomain) {
+    detachDomainsFromCoolify([oldAdminDomain], {
+      appUuid: process.env.COOLIFY_ADMIN_APP_UUID,
+    }).then((r) => {
+      if (r.attempted && !r.ok) {
+        console.error(`❌ পুরনো admin domain ${oldAdminDomain} Coolify থেকে সরানো যায়নি:`, r.error);
+      }
+    });
+  }
+}
+import {
+  syncShopAdminDomains,
+  resetAdminDomainFields,
+} from "../../src/services/adminDomainService.js";
+import {
   isPlanExpired,
   computePlanExpiresAt,
   PLAN_EXPIRED_SUSPEND_REASON,
@@ -79,6 +114,39 @@ export async function generateUniqueSlug(name, { excludeId } = {}) {
   }
 
   return slug;
+}
+
+const DOMAIN_PATTERN = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+
+// ✅ Admin ডোমেইন যাচাই — storefront ডোমেইন থেকে আলাদা হলেও কোনো শপের
+// storefront বা admin ডোমেইনের সাথে মিলতে পারবে না। রিটার্ন: { value } বা
+// { status, message }। খালি স্ট্রিং মানে "মুছে ফেলো" (value: "")।
+async function validateAdminDomain(raw, { shopId, shopDomain } = {}) {
+  const value = normalizeDomain(raw || "").replace(/^www\./, "");
+  if (!value) return { value: "" };
+  if (!DOMAIN_PATTERN.test(value)) {
+    return {
+      status: 400,
+      message: "Admin ডোমেইন সঠিক ফরম্যাটে দিন (যেমন: admin.shop1.com)",
+    };
+  }
+  if (shopDomain && value === shopDomain) {
+    return {
+      status: 400,
+      message: "Admin ডোমেইন আর শপের ডোমেইন একই হতে পারবে না — যেমন admin.<শপের ডোমেইন> ব্যবহার করুন",
+    };
+  }
+  const clash = await Shop.findOne({
+    $or: [{ domain: value }, { adminDomain: value }],
+    ...(shopId ? { _id: { $ne: shopId } } : {}),
+  }).setOptions({ skipTenantScope: true });
+  if (clash) {
+    return {
+      status: 409,
+      message: "এই Admin ডোমেইন অন্য একটা শপ ইতিমধ্যে ব্যবহার করছে",
+    };
+  }
+  return { value };
 }
 
 function normalizeDomain(domain = "") {
@@ -177,6 +245,7 @@ export const createShop = async (req, res) => {
       name,
       slug: rawSlug,
       domain,
+      adminDomain,
       contactEmail,
       contactPhone,
       plan,
@@ -224,12 +293,31 @@ export const createShop = async (req, res) => {
 
       normalizedDomain = normalizeDomain(trimmedDomain);
 
-      const existing = await Shop.findOne({ domain: normalizedDomain });
+      const existing = await Shop.findOne({
+        $or: [{ domain: normalizedDomain }, { adminDomain: normalizedDomain }],
+      });
       if (existing) {
         return res
           .status(409)
           .json({ message: "এই ডোমেইন দিয়ে ইতিমধ্যে একটা শপ আছে" });
       }
+    }
+
+    // ✅ Admin ডোমেইন — storefront ডোমেইন থেকে আলাদা, ঐচ্ছিক
+    let normalizedAdminDomain = "";
+    if (adminDomain && String(adminDomain).trim()) {
+      if (!planFeatures.customDomain) {
+        return res.status(400).json({
+          message: `${resolvedPlan} প্ল্যানে কাস্টম (Admin) ডোমেইন সুবিধা নেই। প্ল্যান আপগ্রেড করুন অথবা Plans পেজ থেকে এই প্ল্যানে ডোমেইন চালু করুন।`,
+        });
+      }
+      const check = await validateAdminDomain(adminDomain, {
+        shopDomain: normalizedDomain,
+      });
+      if (check.message) {
+        return res.status(check.status).json({ message: check.message });
+      }
+      normalizedAdminDomain = check.value;
     }
 
     // ✅ Slug ঐচ্ছিকভাবে নিজে দেওয়া যায় — না দিলে নাম থেকে অটো তৈরি হবে।
@@ -272,6 +360,9 @@ export const createShop = async (req, res) => {
       slug,
       storageNumber: storageCounter.seq,
       ...(normalizedDomain ? { domain: normalizedDomain, domainStatus: "pending_dns" } : {}),
+      ...(normalizedAdminDomain
+        ? { adminDomain: normalizedAdminDomain, adminDomainStatus: "pending_dns" }
+        : {}),
       status: "trial",
       plan: resolvedPlan,
       subscriptionStartDate: resolvedStartDate,
@@ -326,11 +417,13 @@ export const updateShop = async (req, res) => {
 
     const originalDomain = shop.domain; // cache invalidate করার জন্য আগের ডোমেইনটা রাখা হলো
     const originalSlug = shop.slug;
+    const originalAdminDomain = shop.adminDomain;
 
     const {
       name,
       slug,
       domain,
+      adminDomain,
       contactEmail,
       contactPhone,
       plan,
@@ -428,7 +521,7 @@ export const updateShop = async (req, res) => {
         }
 
         const clash = await Shop.findOne({
-          domain: normalizedDomain,
+          $or: [{ domain: normalizedDomain }, { adminDomain: normalizedDomain }],
           _id: { $ne: shop._id },
         });
         if (clash) {
@@ -440,6 +533,32 @@ export const updateShop = async (req, res) => {
         // ডোমেইন পাল্টালে আবার নতুন করে DNS ভেরিফাই করা লাগবে
         shop.domainStatus = "pending_dns";
         shop.domainVerifiedAt = null;
+      }
+    }
+
+    // ✅ Admin ডোমেইন — আলাদাভাবে যোগ/বদল/মুছে ফেলা যায় (খালি = মুছে ফেলা)
+    if (adminDomain !== undefined) {
+      const check = await validateAdminDomain(adminDomain, {
+        shopId: shop._id,
+        shopDomain: shop.domain,
+      });
+      if (check.message) {
+        return res.status(check.status).json({ message: check.message });
+      }
+      if (!check.value) {
+        if (shop.adminDomain) {
+          shop.adminDomain = undefined;
+          resetAdminDomainFields(shop);
+        }
+      } else if (check.value !== shop.adminDomain) {
+        const planFeatures = await getPlanFeatures(plan || shop.plan);
+        if (!planFeatures.customDomain) {
+          return res.status(400).json({
+            message: `${plan || shop.plan} প্ল্যানে কাস্টম (Admin) ডোমেইন সুবিধা নেই। প্ল্যান আপগ্রেড করুন অথবা Plans পেজ থেকে এই প্ল্যানে ডোমেইন চালু করুন।`,
+          });
+        }
+        shop.adminDomain = check.value;
+        resetAdminDomainFields(shop);
       }
     }
 
@@ -467,8 +586,27 @@ export const updateShop = async (req, res) => {
 
     // 🔥 FIX: shop cache invalidate — নাহলে ডোমেইন/স্লাগ/স্ট্যাটাস বদলানোর পরও
     // পুরনো cached ডেটা দিয়ে (৬০ সেকেন্ড পর্যন্ত) request সার্ভ হতে পারতো
-    invalidateShopCache({ domain: originalDomain, slug: originalSlug });
-    invalidateShopCache({ domain: shop.domain, slug: shop.slug });
+    invalidateShopCache({
+      domain: originalDomain,
+      slug: originalSlug,
+      adminDomain: originalAdminDomain,
+    });
+    invalidateShopCache({
+      domain: shop.domain,
+      slug: shop.slug,
+      adminDomain: shop.adminDomain,
+    });
+
+    // ✅ domain বদলালে/মুছলে পুরনোটা Coolify থেকেও সরানো — নাহলে পুরনো
+    // domain দিয়ে তখনও সাইট/admin panel খুলতো
+    detachOldDomainsInBackground({
+      oldDomain:
+        originalDomain && originalDomain !== shop.domain ? originalDomain : null,
+      oldAdminDomain:
+        originalAdminDomain && originalAdminDomain !== shop.adminDomain
+          ? originalAdminDomain
+          : null,
+    });
 
     // ✅ downgrade-এর ফলে বিদ্যমান প্রোডাক্ট সংখ্যা নতুন limit-এর বেশি হয়ে
     // গেলেও পুরনো প্রোডাক্ট ডিলিট/হাইড করা হয় না (grandfathered) — শুধু নতুন
@@ -532,7 +670,7 @@ export const updateShopStatus = async (req, res) => {
     // 🔥 FIX: সাসপেন্ড/একটিভ করার সাথে সাথেই effect হওয়া উচিত — cache-এর
     // TTL (৬০ সেকেন্ড) শেষ হওয়া পর্যন্ত অপেক্ষা করা ঠিক না, বিশেষ করে
     // সাসপেনশনের ক্ষেত্রে।
-    invalidateShopCache({ domain: shop.domain, slug: shop.slug });
+    invalidateShopCache({ domain: shop.domain, slug: shop.slug, adminDomain: shop.adminDomain });
 
     res.json({
       message:
@@ -581,7 +719,7 @@ export const deleteShop = async (req, res) => {
 
     // 🔥 FIX: শপ trash-এ যাওয়ার পরও পুরনো cache-এর কারণে ৬০ সেকেন্ড পর্যন্ত
     // ডোমেইনে হিট হলে শপ "পাওয়া যাচ্ছে" বলে দেখাতে পারতো
-    invalidateShopCache({ domain: shop.domain, slug: shop.slug });
+    invalidateShopCache({ domain: shop.domain, slug: shop.slug, adminDomain: shop.adminDomain });
 
     res.json({
       message: "🗑️ Shop Trash-এ পাঠানো হয়েছে। ৩ দিনের মধ্যে Restore করা যাবে।",
@@ -672,6 +810,12 @@ export const permanentDeleteShop = async (req, res) => {
     await cleanupTrashAssets("Shop", entry.data);
     await entry.deleteOne();
 
+    // শপ চিরতরে মুছে গেলে তার domain-ও Coolify থেকে সরানো
+    detachOldDomainsInBackground({
+      oldDomain: entry.data?.domain || null,
+      oldAdminDomain: entry.data?.adminDomain || null,
+    });
+
     res.json({ message: "🗑️ Shop এবং এর সব data permanently deleted" });
   } catch (err) {
     console.error("❌ permanentDeleteShop error:", err);
@@ -706,139 +850,6 @@ export const emptyShopTrash = async (req, res) => {
     });
   }
 };
-
-// ✅ DNS ঠিক থাকলেও ডোমেইনটা হোস্টিং প্যানেলে (Coolify/Traefik) অ্যাপের সাথে
-// attach করা না থাকলে সাইট লোড হয় না। backend আর shop-এর ডোমেইন একই
-// সার্ভারে থাকায় সরাসরি https://domain এ নিজে-নিজেকে কল করলে hairpin
-// NAT-এর কারণে সবসময় ব্যর্থ হয় (এমনকি সাইট বাইরে থেকে ঠিকই লোড হলেও) —
-// তাই public internet ঘুরে না গিয়ে সরাসরি একই Docker network-এর Traefik
-// কনটেইনারকে (`coolify-proxy`) জিজ্ঞাসা করা হয় এই host-এর জন্য কোনো router
-// match করে কিনা (plain HTTP port 80, Host header ম্যানুয়ালি সেট করে —
-// force_https থাকায় match করলে 30x redirect আসে, না করলে Traefik-এর
-// নিজস্ব catch-all 404 "page not found" আসে)।
-async function checkShopDomainLive(domain) {
-  const http = await import("node:http");
-  return new Promise((resolve) => {
-    const req = http.request(
-      {
-        host: "coolify-proxy",
-        port: 80,
-        path: "/",
-        method: "GET",
-        headers: { Host: domain },
-        timeout: 8000,
-      },
-      (res) => {
-        res.resume();
-        resolve({ live: res.statusCode < 400, status: res.statusCode });
-      },
-    );
-    req.on("timeout", () => {
-      req.destroy();
-      resolve({ live: false, error: "TIMEOUT" });
-    });
-    req.on("error", (err) => {
-      console.error("❌ checkShopDomainLive error:", err);
-      resolve({ live: false, error: err.code || err.message });
-    });
-    req.end();
-  });
-}
-
-// ✅ DNS verified হওয়ার পরও সাইট লোড না হলে — Coolify API দিয়ে এই ডোমেইনটা
-// (apex + www) নিজে থেকেই platform-এর frontend app-এর সাথে attach করার
-// চেষ্টা করে, যাতে ৫০০-৬০০ শপের জন্য প্রতিবার Coolify ড্যাশবোর্ডে গিয়ে
-// হাতে হাতে domain যোগ করতে না হয়। env var না থাকলে (COOLIFY_API_URL/
-// COOLIFY_API_TOKEN/COOLIFY_APP_UUID) নিঃশব্দে স্কিপ করে — লোকাল dev-এ
-// দরকার নেই। বর্তমান fqdn list read করে শুধু নতুন domain টুকু append করে,
-// অন্য শপের attach করা domain কখনো মুছে না।
-async function attachDomainToCoolify(
-  domain,
-  {
-    appUuid = process.env.COOLIFY_APP_UUID,
-    urls = [`https://${domain}`, `https://www.${domain}`],
-  } = {},
-) {
-  const apiUrl = process.env.COOLIFY_API_URL;
-  const token = process.env.COOLIFY_API_TOKEN;
-  if (!apiUrl || !token || !appUuid) return { attempted: false };
-
-  const base = apiUrl.replace(/\/+$/, "");
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  };
-  const endpoint = `${base}/api/v1/applications/${appUuid}`;
-
-  try {
-    const getRes = await fetch(endpoint, { headers });
-    if (!getRes.ok) {
-      return {
-        attempted: true,
-        ok: false,
-        error: `Coolify থেকে বর্তমান domain list আনা যায়নি (HTTP ${getRes.status})`,
-      };
-    }
-    const app = await getRes.json();
-    const existing = String(app.fqdn || "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const wanted = urls;
-    const merged = [...existing];
-    let changed = false;
-    for (const url of wanted) {
-      if (!merged.includes(url)) {
-        merged.push(url);
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      const patchRes = await fetch(endpoint, {
-        method: "PATCH",
-        headers,
-        body: JSON.stringify({ domains: merged.join(",") }),
-      });
-      if (!patchRes.ok) {
-        return {
-          attempted: true,
-          ok: false,
-          error: `Coolify-তে domain attach করা যায়নি (HTTP ${patchRes.status})`,
-        };
-      }
-    }
-
-    // ✅ শুধু domains field আপডেট করলে Coolify "Changes pending" অবস্থায়
-    // থেকে যায় — Traefik-এর router/SSL config-এ আসলে বসাতে app restart
-    // করা লাগে (rebuild না, শুধু container recreate + label refresh)। এই
-    // ফাংশনটা তখনই ডাকা হয় যখন live check ব্যর্থ হয়েছে (verifyShopDomain
-    // দেখুন) — তাই domain আগে থেকেই merged list-এ থাকলেও (changed=false,
-    // অর্থাৎ কোনো এক আগের চেষ্টায় attach হয়েছিল কিন্তু restart কখনো সফল
-    // হয়নি) আবার restart করার চেষ্টা করা হয়, নাহলে সেই শপ চিরকাল "pending"
-    // অবস্থাতেই আটকে থাকবে।
-    const restartRes = await fetch(`${endpoint}/restart`, {
-      method: "POST",
-      headers,
-    });
-    if (!restartRes.ok) {
-      return {
-        attempted: true,
-        ok: false,
-        error: `Domain attach হয়েছে কিন্তু app restart করা যায়নি (HTTP ${restartRes.status}) — Coolify-তে গিয়ে ম্যানুয়ালি Restart করুন`,
-      };
-    }
-
-    return { attempted: true, ok: true, alreadyAttached: !changed };
-  } catch (err) {
-    // "fetch failed" (undici) নিজে কিছু বলে না — আসল কারণ (DNS, connection
-    // refused, TLS, ইত্যাদি) err.cause-এ থাকে, সেটাই লগ ও রেসপন্সে বের করা হয়।
-    const detail = err.cause?.code || err.cause?.message || err.message;
-    console.error("❌ attachDomainToCoolify error:", err.cause || err);
-    return { attempted: true, ok: false, error: detail };
-  }
-}
 
 /* -------------------------------------------------------
    POST /admin/shops/:id/verify-domain
@@ -886,36 +897,12 @@ export const verifyShopDomain = async (req, res) => {
 
     let liveResult = { live: false };
     let coolify = { attempted: false };
-    let adminDomainSetup = {
-      domain: `admin.${shop.domain}`,
-      dnsVerified: false,
-      coolify: { attempted: false },
-    };
     if (verified) {
       liveResult = await checkShopDomainLive(shop.domain);
       if (!liveResult.live) {
         coolify = await attachDomainToCoolify(shop.domain);
       }
 
-      // Shop Admin gets its own host on the same shop domain. Attach it to
-      // the separate Admin Coolify application only after its DNS points at
-      // this VPS, so Coolify can issue the HTTPS certificate.
-      try {
-        const adminIps = await dns.resolve4(adminDomainSetup.domain);
-        adminDomainSetup.dnsVerified = adminIps.includes(expectedIp);
-        adminDomainSetup.resolvedIps = adminIps;
-        if (adminDomainSetup.dnsVerified) {
-          adminDomainSetup.coolify = await attachDomainToCoolify(
-            adminDomainSetup.domain,
-            {
-              appUuid: process.env.COOLIFY_ADMIN_APP_UUID,
-              urls: [`https://${adminDomainSetup.domain}`],
-            },
-          );
-        }
-      } catch {
-        adminDomainSetup.dnsVerified = false;
-      }
       shop.domainLiveStatus = liveResult.live ? "live" : "unreachable";
       shop.domainLiveCheckedAt = new Date();
     } else {
@@ -952,12 +939,74 @@ export const verifyShopDomain = async (req, res) => {
       resolvedIps,
       expectedIp,
       coolify,
-      adminDomainSetup,
       message,
       shop,
     });
   } catch (err) {
     console.error("❌ verifyShopDomain error:", err);
     res.status(500).json({ message: "Server error verifying domain" });
+  }
+};
+
+/* -------------------------------------------------------
+   POST /admin/shops/:id/verify-admin-domain
+   — Shop Admin portal-এর আলাদা ডোমেইন (Shop.adminDomain): DNS চেক →
+     ঠিক থাকলে Coolify-র Admin app-এ attach → live check। background
+     sweep প্রতি ১০ মিনিটে একই কাজ নিজে করে; এটা সাথে সাথে ফল দেখার জন্য।
+------------------------------------------------------- */
+export const verifyShopAdminDomain = async (req, res) => {
+  try {
+    const shop = await Shop.findById(req.params.id).setOptions({
+      skipTenantScope: true,
+    });
+    if (!shop) return res.status(404).json({ message: "Shop not found" });
+    if (!shop.adminDomain) {
+      return res
+        .status(400)
+        .json({ message: "এই শপে কোনো Admin ডোমেইন যোগ করা নেই" });
+    }
+
+    const expectedIp = process.env.SERVER_IP;
+    if (!expectedIp) {
+      return res.status(500).json({
+        message:
+          "SERVER_IP env ভ্যারিয়েবল সেট করা নেই — কোথায় DNS পয়েন্ট করা উচিত সেটা জানা নেই",
+      });
+    }
+
+    const results = await syncShopAdminDomains([shop], { force: true });
+    const setup = results.get(String(shop._id)) || {
+      domain: shop.adminDomain,
+      dnsVerified: false,
+      status: shop.adminDomainStatus,
+      coolify: { attempted: false },
+    };
+    invalidateShopCache({ adminDomain: shop.adminDomain });
+
+    let message;
+    if (setup.status === "live") {
+      message = `✅ Admin portal ${setup.domain} লাইভ`;
+    } else if (!setup.dnsVerified) {
+      message = `❌ ${setup.domain} এখনো ${expectedIp}-এ পয়েন্ট করছে না — registrar-এ A record দিন, তারপর বাকিটা অটোমেটিক হবে`;
+    } else if (setup.coolify?.ok) {
+      message = `✅ DNS ঠিক — ${setup.domain} Coolify-তে যুক্ত হয়েছে, SSL চালু হতে ১-২ মিনিট লাগতে পারে`;
+    } else if (setup.coolify?.attempted) {
+      message = `⚠️ DNS ঠিক, কিন্তু Coolify-তে যোগ করা যায়নি (${setup.coolify.error || "configuration check করুন"})`;
+    } else {
+      message =
+        "⚠️ DNS ঠিক, কিন্তু Coolify API credentials বা COOLIFY_ADMIN_APP_UUID কনফিগার করা নেই — Coolify-তে হাতে ডোমেইনটা যোগ করুন";
+    }
+
+    res.json({
+      verified: setup.dnsVerified,
+      live: setup.status === "live",
+      expectedIp,
+      adminDomainSetup: setup,
+      message,
+      shop,
+    });
+  } catch (err) {
+    console.error("❌ verifyShopAdminDomain error:", err);
+    res.status(500).json({ message: "Server error verifying admin domain" });
   }
 };

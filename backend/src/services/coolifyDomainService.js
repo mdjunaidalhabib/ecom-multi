@@ -1,0 +1,214 @@
+// ✅ Coolify/Traefik domain helpers — shop storefront ও shop admin panel দুটোই ব্যবহার করে
+// (দেখুন controllers/shop/admin.shop.controller.js ও services/adminDomainService.js)
+
+// ✅ DNS ঠিক থাকলেও ডোমেইনটা হোস্টিং প্যানেলে (Coolify/Traefik) অ্যাপের সাথে
+// attach করা না থাকলে সাইট লোড হয় না। backend আর shop-এর ডোমেইন একই
+// সার্ভারে থাকায় সরাসরি https://domain এ নিজে-নিজেকে কল করলে hairpin
+// NAT-এর কারণে সবসময় ব্যর্থ হয় (এমনকি সাইট বাইরে থেকে ঠিকই লোড হলেও) —
+// তাই public internet ঘুরে না গিয়ে সরাসরি একই Docker network-এর Traefik
+// কনটেইনারকে (`coolify-proxy`) জিজ্ঞাসা করা হয় এই host-এর জন্য কোনো router
+// match করে কিনা (plain HTTP port 80, Host header ম্যানুয়ালি সেট করে —
+// force_https থাকায় match করলে 30x redirect আসে, না করলে Traefik-এর
+// নিজস্ব catch-all 404 "page not found" আসে)।
+export async function checkShopDomainLive(domain) {
+  const http = await import("node:http");
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        host: "coolify-proxy",
+        port: 80,
+        path: "/",
+        method: "GET",
+        headers: { Host: domain },
+        timeout: 8000,
+      },
+      (res) => {
+        res.resume();
+        resolve({ live: res.statusCode < 400, status: res.statusCode });
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy();
+      resolve({ live: false, error: "TIMEOUT" });
+    });
+    req.on("error", (err) => {
+      console.error("❌ checkShopDomainLive error:", err);
+      resolve({ live: false, error: err.code || err.message });
+    });
+    req.end();
+  });
+}
+
+// ✅ DNS verified হওয়ার পরও সাইট লোড না হলে — Coolify API দিয়ে এই ডোমেইনটা
+// (apex + www) নিজে থেকেই platform-এর frontend app-এর সাথে attach করার
+// চেষ্টা করে, যাতে ৫০০-৬০০ শপের জন্য প্রতিবার Coolify ড্যাশবোর্ডে গিয়ে
+// হাতে হাতে domain যোগ করতে না হয়। env var না থাকলে (COOLIFY_API_URL/
+// COOLIFY_API_TOKEN/COOLIFY_FRONTEND_APP_UUID) নিঃশব্দে স্কিপ করে — লোকাল dev-এ
+// দরকার নেই। বর্তমান fqdn list read করে শুধু নতুন domain টুকু append করে,
+// অন্য শপের attach করা domain কখনো মুছে না।
+export async function attachDomainToCoolify(
+  domain,
+  {
+    // Storefront (frontend) app — পুরনো নাম COOLIFY_APP_UUID-ও fallback হিসেবে চলে
+    appUuid = process.env.COOLIFY_FRONTEND_APP_UUID || process.env.COOLIFY_APP_UUID,
+    urls = [`https://${domain}`, `https://www.${domain}`],
+    // false দিলে domain list না বদলালে restart পাঠানো হয় না — Admin app-এর
+    // background sweep এটা ব্যবহার করে, যাতে একই domain-এর জন্য বারবার
+    // restart হয়ে সব শপের admin panel down না হয়।
+    restartIfUnchanged = true,
+  } = {},
+) {
+  const apiUrl = process.env.COOLIFY_API_URL;
+  const token = process.env.COOLIFY_API_TOKEN;
+  if (!apiUrl || !token || !appUuid) return { attempted: false };
+
+  const base = apiUrl.replace(/\/+$/, "");
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+  const endpoint = `${base}/api/v1/applications/${appUuid}`;
+
+  try {
+    const getRes = await fetch(endpoint, { headers });
+    if (!getRes.ok) {
+      return {
+        attempted: true,
+        ok: false,
+        error: `Coolify থেকে বর্তমান domain list আনা যায়নি (HTTP ${getRes.status})`,
+      };
+    }
+    const app = await getRes.json();
+    const existing = String(app.fqdn || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const wanted = urls;
+    const merged = [...existing];
+    let changed = false;
+    for (const url of wanted) {
+      if (!merged.includes(url)) {
+        merged.push(url);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      const patchRes = await fetch(endpoint, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ domains: merged.join(",") }),
+      });
+      if (!patchRes.ok) {
+        return {
+          attempted: true,
+          ok: false,
+          error: `Coolify-তে domain attach করা যায়নি (HTTP ${patchRes.status})`,
+        };
+      }
+    }
+
+    // ✅ শুধু domains field আপডেট করলে Coolify "Changes pending" অবস্থায়
+    // থেকে যায় — Traefik-এর router/SSL config-এ আসলে বসাতে app restart
+    // করা লাগে (rebuild না, শুধু container recreate + label refresh)। এই
+    // ফাংশনটা তখনই ডাকা হয় যখন live check ব্যর্থ হয়েছে (verifyShopDomain
+    // দেখুন) — তাই domain আগে থেকেই merged list-এ থাকলেও (changed=false,
+    // অর্থাৎ কোনো এক আগের চেষ্টায় attach হয়েছিল কিন্তু restart কখনো সফল
+    // হয়নি) আবার restart করার চেষ্টা করা হয়, নাহলে সেই শপ চিরকাল "pending"
+    // অবস্থাতেই আটকে থাকবে।
+    if (!changed && !restartIfUnchanged) {
+      return { attempted: true, ok: true, alreadyAttached: true, restarted: false };
+    }
+
+    const restartRes = await fetch(`${endpoint}/restart`, {
+      method: "POST",
+      headers,
+    });
+    if (!restartRes.ok) {
+      return {
+        attempted: true,
+        ok: false,
+        error: `Domain attach হয়েছে কিন্তু app restart করা যায়নি (HTTP ${restartRes.status}) — Coolify-তে গিয়ে ম্যানুয়ালি Restart করুন`,
+      };
+    }
+
+    return { attempted: true, ok: true, alreadyAttached: !changed };
+  } catch (err) {
+    // "fetch failed" (undici) নিজে কিছু বলে না — আসল কারণ (DNS, connection
+    // refused, TLS, ইত্যাদি) err.cause-এ থাকে, সেটাই লগ ও রেসপন্সে বের করা হয়।
+    const detail = err.cause?.code || err.cause?.message || err.message;
+    console.error("❌ attachDomainToCoolify error:", err.cause || err);
+    return { attempted: true, ok: false, error: detail };
+  }
+}
+
+// "https://Admin.Shop.com/" → "admin.shop.com" — Coolify fqdn list-এ http/https,
+// trailing slash বা port থাকলেও তুলনা যেন ঠিকঠাক হয়
+function hostOfUrl(url) {
+  return String(url || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .split("/")[0]
+    .split(":")[0];
+}
+
+/**
+ * ✅ detachDomainsFromCoolify — শপের domain বদলালে/মুছে ফেললে পুরনো domain
+ * Coolify app-এর fqdn list থেকে সরিয়ে দেয় এবং app restart করে, যাতে Traefik
+ * পুরনো host-এর router মুছে ফেলে। নাহলে পুরনো domain দিয়ে তখনও সাইট/admin
+ * panel খুলতো আর ব্যবহারকারী বিভ্রান্ত হতো। অন্য শপের domain কখনো ছোঁয় না।
+ */
+export async function detachDomainsFromCoolify(hosts, { appUuid } = {}) {
+  const apiUrl = process.env.COOLIFY_API_URL;
+  const token = process.env.COOLIFY_API_TOKEN;
+  const remove = new Set((hosts || []).map(hostOfUrl).filter(Boolean));
+  if (!apiUrl || !token || !appUuid || !remove.size) return { attempted: false };
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+  const endpoint = `${apiUrl.replace(/\/+$/, "")}/api/v1/applications/${appUuid}`;
+
+  try {
+    const getRes = await fetch(endpoint, { headers });
+    if (!getRes.ok) {
+      return { attempted: true, ok: false, error: `HTTP ${getRes.status}` };
+    }
+    const app = await getRes.json();
+    const existing = String(app.fqdn || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const kept = existing.filter((url) => !remove.has(hostOfUrl(url)));
+    if (kept.length === existing.length) {
+      return { attempted: true, ok: true, changed: false };
+    }
+
+    const patchRes = await fetch(endpoint, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ domains: kept.join(",") }),
+    });
+    if (!patchRes.ok) {
+      return { attempted: true, ok: false, error: `HTTP ${patchRes.status}` };
+    }
+
+    const restartRes = await fetch(`${endpoint}/restart`, {
+      method: "POST",
+      headers,
+    });
+    return {
+      attempted: true,
+      ok: restartRes.ok,
+      changed: true,
+      ...(restartRes.ok ? {} : { error: `restart HTTP ${restartRes.status}` }),
+    };
+  } catch (err) {
+    const detail = err.cause?.code || err.cause?.message || err.message;
+    console.error("❌ detachDomainsFromCoolify error:", err.cause || err);
+    return { attempted: true, ok: false, error: detail };
+  }
+}

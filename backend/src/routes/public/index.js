@@ -31,6 +31,7 @@ import plansRoutes from "./plans.routes.js";
 import integrationRoutes from "./integration.routes.js";
 import platformTrackingPublicRoutes from "./platformTracking.routes.js";
 import platformProjectsRoutes from "./platformProjects.routes.js";
+import adminPortalRoutes from "./adminPortal.routes.js";
 import { resolveShopByDomain } from "../../tenancy/publicShopResolver.js";
 
 const router = express.Router();
@@ -61,6 +62,10 @@ router.use("/platform-projects", platformProjectsRoutes);
 
 // ✅ Hikmah IT → ECMS অটো-প্রভিশনিং (x-integration-key দিয়ে সুরক্ষিত, শপ-resolver এর আগে)
 router.use("/integration", integrationRoutes);
+
+// ✅ Shop Admin login page-এর branding (শপের নাম/লোগো) — admin portal-এর host
+// (admin.<domain>) থেকে শপ বের করে, storefront-এর শপ-resolver এর আগে বসানো
+router.use("/admin-portal", adminPortalRoutes);
 
 // ✅ এর নিচের সব রুট কাস্টমার যে ডোমেইন থেকে হিট করছে সেটা দিয়ে শপ resolve করবে
 router.use(resolveShopByDomain);

@@ -1,13 +1,83 @@
+import { headers } from "next/headers";
 import LoginPortal from "../../../components/LoginPortal";
 
-export default function AdminLoginPage() {
+export const dynamic = "force-dynamic";
+
+// ✅ শপের নিজস্ব admin ডোমেইন (admin.<shop domain>) বা `?shop=<slug>` থেকে
+// শপের নাম/লোগো/ব্র্যান্ড রং — server-এ আনা হয় যাতে প্রথম paint থেকেই
+// সঠিক ব্র্যান্ড দেখায় (কোনো generic → branded flash নেই)।
+async function getPortalBranding(shopSlug) {
+  const backend = (process.env.BACKEND_API_URL || "").replace(/\/$/, "");
+  if (!backend) return { shop: null, locked: false };
+
+  const h = await headers();
+  const host =
+    h.get("x-forwarded-host")?.split(",")[0]?.trim() || h.get("host") || "";
+
+  const query =
+    shopSlug && /^[a-z0-9-]{1,80}$/i.test(shopSlug)
+      ? `?shop=${encodeURIComponent(shopSlug)}`
+      : "";
+
+  try {
+    const res = await fetch(`${backend}/admin-portal/branding${query}`, {
+      headers: { "x-admin-host": host, accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return { shop: null, locked: false };
+    const data = await res.json();
+    return {
+      shop: data?.shop || null,
+      locked: !!data?.locked,
+      suspension: data?.suspension || null,
+      retired: !!data?.retired,
+    };
+  } catch {
+    return { shop: null, locked: false };
+  }
+}
+
+export async function generateMetadata({ searchParams }) {
+  const params = await searchParams;
+  const { shop } = await getPortalBranding(params?.shop);
+  return {
+    title: shop?.name ? `${shop.name} — Admin Login` : "Shop Admin Login",
+    robots: { index: false, follow: false },
+    ...(shop?.favicon ? { icons: { icon: shop.favicon } } : {}),
+  };
+}
+
+export default async function AdminLoginPage({ searchParams }) {
+  const params = await searchParams;
+  const { shop, suspension, retired } = await getPortalBranding(params?.shop);
+
+  // ✅ সরানো/বদলানো পুরনো admin domain — login ফর্ম না দেখিয়ে স্পষ্ট বার্তা
+  if (retired) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-xl ring-1 ring-slate-100">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-2xl">
+            🔗
+          </div>
+          <h1 className="mt-5 text-xl font-bold text-slate-900">
+            এই ঠিকানাটি আর সক্রিয় নেই
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-slate-500">
+            এই admin লিংকটি বদলানো বা বন্ধ করা হয়েছে। আপনার শপের নতুন admin
+            লিংক পেতে Developer-এর সাথে যোগাযোগ করুন।
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <LoginPortal
-      title="Shop Admin Login"
-      subtitle="আপনার শপে স্বাগতম! নিরাপদে সাইন ইন করে ব্যবসা পরিচালনা করুন"
       endpoint="/api/admin/login"
       successPath="/admin/dashboard"
-      accent="orange"
+      brand={shop}
+      initialSuspension={suspension}
     />
   );
 }

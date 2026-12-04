@@ -10,6 +10,7 @@ import {
   updateShop,
   updateShopStatus,
   verifyShopDomain,
+  verifyShopAdminDomain,
   deleteShop,
   listShopTrash,
   restoreDeletedShop,
@@ -52,6 +53,7 @@ router.get("/:id", getShopById);
 router.patch("/:id", updateShop);
 router.patch("/:id/status", updateShopStatus);
 router.post("/:id/verify-domain", verifyShopDomain);
+router.post("/:id/verify-admin-domain", verifyShopAdminDomain);
 router.delete("/:id", deleteShop);
 
 // ✅ Shop-এ Admin/Staff assign করা

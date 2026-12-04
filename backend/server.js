@@ -16,6 +16,7 @@ import adminRoutes from "./src/routes/admin/index.js";
 import { isKnownShopDomain } from "./src/tenancy/publicShopResolver.js";
 import { purgeExpiredTrash } from "./utils/trash/trash.helpers.js";
 import { autoSuspendExpiredShops } from "./utils/shop/shopAutoSuspend.helpers.js";
+import { autoSetupAdminDomains } from "./src/services/adminDomainService.js";
 import invoiceExportService from "./src/services/invoiceExportService.js";
 
 dotenv.config();
@@ -338,6 +339,15 @@ const startServer = async () => {
     // ✅ Plan-expiry auto-suspend: বুট-এ একবার, তারপর প্রতি ঘন্টায়
     autoSuspendExpiredShops();
     setInterval(autoSuspendExpiredShops, 60 * 60 * 1000);
+
+    // ✅ Shop Admin portal domain (admin.<shop domain>) অটো সেটআপ — প্রতি ১০
+    // মিনিটে। PM2 cluster-এ শুধু প্রথম worker চালায়, যাতে একাধিক worker
+    // একসাথে Coolify admin app restart না করে।
+    const instance = process.env.NODE_APP_INSTANCE;
+    if (instance === undefined || instance === "0") {
+      setTimeout(autoSetupAdminDomains, 30 * 1000);
+      setInterval(autoSetupAdminDomains, 10 * 60 * 1000);
+    }
 
     server = app.listen(PORT, "0.0.0.0", () =>
       console.log(`🚀 Backend running on port ${PORT}`)
