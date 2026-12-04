@@ -143,9 +143,47 @@ export async function attachDomainToCoolify(
   }
 }
 
+/**
+ * ✅ getCoolifyAppDomains — একটা Coolify app-এ এখন কোন কোন domain যুক্ত আছে
+ * (শুধু পড়ে, কিছু বদলায় না)। Super Admin-এর Domain Health audit ব্যবহার করে।
+ * রিটার্ন: { configured, ok, hosts: string[], error? }
+ */
+export async function getCoolifyAppDomains(appUuid) {
+  const apiUrl = process.env.COOLIFY_API_URL;
+  const token = process.env.COOLIFY_API_TOKEN;
+  if (!apiUrl || !token || !appUuid) {
+    return { configured: false, ok: false, hosts: [] };
+  }
+
+  const endpoint = `${apiUrl.replace(/\/+$/, "")}/api/v1/applications/${appUuid}`;
+  try {
+    const res = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) {
+      return { configured: true, ok: false, hosts: [], error: `HTTP ${res.status}` };
+    }
+    const app = await res.json();
+    const hosts = [
+      ...new Set(
+        String(app.fqdn || "")
+          .split(",")
+          .map(hostOfUrl)
+          .filter(Boolean),
+      ),
+    ];
+    return { configured: true, ok: true, hosts };
+  } catch (err) {
+    const detail = err.cause?.code || err.cause?.message || err.message;
+    console.error("❌ getCoolifyAppDomains error:", err.cause || err);
+    return { configured: true, ok: false, hosts: [], error: detail };
+  }
+}
+
 // "https://Admin.Shop.com/" → "admin.shop.com" — Coolify fqdn list-এ http/https,
 // trailing slash বা port থাকলেও তুলনা যেন ঠিকঠাক হয়
-function hostOfUrl(url) {
+export function hostOfUrl(url) {
   return String(url || "")
     .trim()
     .toLowerCase()

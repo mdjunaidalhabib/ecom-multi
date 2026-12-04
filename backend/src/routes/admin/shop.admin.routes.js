@@ -27,6 +27,10 @@ import {
   listPlanRequests,
   reviewPlanRequest,
 } from "../../../controllers/shop/planRequest.superadmin.controller.js";
+import {
+  getDomainAudit,
+  fixDomainAudit,
+} from "../../../controllers/shop/domainAudit.superadmin.controller.js";
 
 const router = express.Router();
 
@@ -48,6 +52,10 @@ router.delete("/trash/:trashId", permanentDeleteShop);
 // /:id route, otherwise "/plan-requests" would be swallowed as an :id.
 router.get("/plan-requests", listPlanRequests);
 router.patch("/plan-requests/:id/review", reviewPlanRequest);
+
+// ✅ Coolify Domain Health — ভুল app-এ থাকা domain চেক ও সরানো (/:id-এর আগে)
+router.get("/domain-audit", getDomainAudit);
+router.post("/domain-audit/fix", fixDomainAudit);
 
 router.get("/:id", getShopById);
 router.patch("/:id", updateShop);

@@ -115,8 +115,15 @@ export async function syncShopAdminDomains(shops, { force = false } = {}) {
   }
 
   if (toAttach.length) {
-    const coolify = await attachDomainToCoolify(null, {
-      appUuid: process.env.COOLIFY_ADMIN_APP_UUID,
+    // ⚠️ COOLIFY_ADMIN_APP_UUID না থাকলে attach করাই যাবে না — আগে
+    // `appUuid: undefined` পাঠালে attachDomainToCoolify-র default param
+    // (COOLIFY_FRONTEND_APP_UUID) বসে যেত, ফলে admin domain ভুল করে
+    // storefront app-এ যুক্ত হয়ে ECMS landing page দেখাত।
+    const adminAppUuid = process.env.COOLIFY_ADMIN_APP_UUID;
+    const coolify = !adminAppUuid
+      ? { attempted: false }
+      : await attachDomainToCoolify(null, {
+      appUuid: adminAppUuid,
       urls: toAttach.map((shop) => `https://${getShopAdminDomain(shop)}`),
       // background sweep শুধু নতুন domain যোগ হলেই restart করে; একই domain
       // বারবার restart শুধু Super Admin-এর "Verify" (force) চাপলে
