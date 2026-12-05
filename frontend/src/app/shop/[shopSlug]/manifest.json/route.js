@@ -1,4 +1,4 @@
-import { buildManifest, MANIFEST_HEADERS } from "../../../../../lib/manifest";
+import { buildManifest, MANIFEST_HEADERS, requestOrigin } from "../../../../../lib/manifest";
 import { getShopInfo } from "../../../../../lib/serverApi";
 
 // ✅ path-based ভিজিটরের manifest — "/shop/<slug>/manifest.json"
@@ -10,7 +10,7 @@ import { getShopInfo } from "../../../../../lib/serverApi";
 // কাছে একই ইনস্টল্ড অ্যাপ না হয়ে যায়।
 export const dynamic = "force-dynamic";
 
-export async function GET(_request, { params }) {
+export async function GET(request, { params }) {
   const { shopSlug } = await params;
 
   let shop = null;
@@ -21,7 +21,7 @@ export async function GET(_request, { params }) {
     // এই স্লাগেই সীমিত থাকে।
   }
 
-  return Response.json(buildManifest(shop, shopSlug), {
+  return Response.json(buildManifest(shop, shopSlug, requestOrigin(request)), {
     headers: MANIFEST_HEADERS,
   });
 }

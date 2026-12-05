@@ -66,10 +66,33 @@ function buildIcons(branding) {
 }
 
 /**
+ * ✅ related_applications-এ নিজের manifest URL — এতে পেজ থেকে
+ * navigator.getInstalledRelatedApps() দিয়ে জানা যায় অ্যাপটা ইনস্টল আছে কিনা
+ * (তখন "অ্যাপ ইনস্টল" বাটন "অ্যাপ ইনস্টল করা আছে" হয়ে যায় — lib/pwaInstalled.js)।
+ * URL-টা absolute হতে হয়, তাই request থেকে origin বের করা হয়।
+ */
+export function requestOrigin(request) {
+  const h = request.headers;
+  const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();
+  if (!host) return "";
+  const proto = (h.get("x-forwarded-proto") || "").split(",")[0].trim() || (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+function relatedApps(origin, scope) {
+  if (!origin) return {};
+  return {
+    prefer_related_applications: false,
+    related_applications: [{ platform: "webapp", url: `${origin}${scope}manifest.json` }],
+  };
+}
+
+/**
  * @param {object|null} shop - /shop-info রেসপন্স (না পেলে null → প্ল্যাটফর্ম ডিফল্ট)
  * @param {string} shopSlug - route param; DOMAIN_MODE_MARKER হলে custom-domain মোড
+ * @param {string} origin - "https://example.com" (related_applications-এর জন্য)
  */
-export function buildManifest(shop, shopSlug = DOMAIN_MODE_MARKER) {
+export function buildManifest(shop, shopSlug = DOMAIN_MODE_MARKER, origin = "") {
   // path-based শপ প্ল্যাটফর্ম ডোমেইনে "/shop/<slug>/" এর ভেতরে থাকে — scope,
   // start_url ও id সেই prefix সহ না দিলে একই ডোমেইনের সব শপ ব্রাউজারের কাছে
   // একটাই ইনস্টল্ড অ্যাপ হিসেবে গণ্য হতো, আর ইনস্টল করা অ্যাপ খুললে শপের
@@ -92,6 +115,7 @@ export function buildManifest(shop, shopSlug = DOMAIN_MODE_MARKER) {
       background_color: "#ffffff",
       theme_color: PLATFORM_THEME_COLOR,
       icons: FALLBACK_ICONS,
+      ...relatedApps(origin, scope),
     };
   }
 
@@ -115,6 +139,7 @@ export function buildManifest(shop, shopSlug = DOMAIN_MODE_MARKER) {
     // মতোই surface (সাদা) রঙ, যাতে বারটা রঙিন না দেখায়।
     theme_color: colors.surface || "#ffffff",
     icons: buildIcons(branding),
+    ...relatedApps(origin, scope),
   };
 }
 

@@ -1,4 +1,4 @@
-import { buildManifest, MANIFEST_HEADERS } from "../../../lib/manifest";
+import { buildManifest, MANIFEST_HEADERS, requestOrigin } from "../../../lib/manifest";
 import { getShopInfo } from "../../../lib/serverApi";
 import { DOMAIN_MODE_MARKER } from "../../../lib/shopMode";
 
@@ -16,7 +16,7 @@ import { DOMAIN_MODE_MARKER } from "../../../lib/shopMode";
 // রি-ফেচ করে বলে path ইচ্ছাকৃতভাবে ".json" রাখা হয়েছে, ".webmanifest" নয়।
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request) {
   let shop = null;
   try {
     shop = await getShopInfo();
@@ -25,7 +25,7 @@ export async function GET() {
     // buildManifest(null) প্ল্যাটফর্মের নিজস্ব ডিফল্ট manifest দেয়।
   }
 
-  return Response.json(buildManifest(shop, DOMAIN_MODE_MARKER), {
+  return Response.json(buildManifest(shop, DOMAIN_MODE_MARKER, requestOrigin(request)), {
     headers: MANIFEST_HEADERS,
   });
 }

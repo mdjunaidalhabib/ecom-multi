@@ -16,8 +16,12 @@ import {
   Share,
   SquarePlus,
   X,
+  Loader2,
 } from "lucide-react";
 import { usePWA } from "./PWAProvider";
+
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+const toBn = (n) => String(n).replace(/d/g, (d) => BN_DIGITS[d]);
 
 // ✅ লগইন পেজে (পাবলিক — লগইন ছাড়াই) অ্যাপ ইনস্টলের অপশন।
 //
@@ -249,9 +253,11 @@ export default function LoginInstallCard({
   brand = null,
   className = "",
 }) {
-  const { ready, isStandalone, hasNativePrompt, platform, promptInstall } = usePWA();
+  const { ready, isStandalone, hasNativePrompt, platform, promptInstall, isInstalled, openApp, isOpening } = usePWA();
   const [busy, setBusy] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  // ইনস্টল প্রস্তুত হওয়ার অপেক্ষায় বাকি সেকেন্ড (null = অপেক্ষা চলছে না)
+  const [waitLeft, setWaitLeft] = useState(null);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   // hydrate-এর আগে বা অ্যাপের ভেতরে (standalone) কিছু দেখানো হয় না
@@ -262,15 +268,44 @@ export default function LoginInstallCard({
   const appIcon = brand?.pwaIcon192 || brand?.favicon || brand?.logo || "";
 
   const onClick = async () => {
-    if (!hasNativePrompt) {
-      setGuideOpen(true);
+    // ✅ অ্যাপ ইনস্টল করা আছে — ক্লিকে অ্যাপ খোলে (ইনস্টল গাইড নয়)
+    if (isInstalled) {
+      openApp();
       return;
     }
     setBusy(true);
     try {
-      const outcome = await promptInstall();
+      let evt = window.__adminInstallEvent || null;
+
+      // ⚡ Chrome/Edge/Samsung পেজ লোডের ১–৩ সেকেন্ড পরে install prompt দেয় —
+      // তার আগে ক্লিক করলে সরাসরি গাইড না খুলে সর্বোচ্চ ~৩ সেকেন্ড অপেক্ষা
+      // (Chrome-এর user-activation ~৫ সেকেন্ড টেকে, তাই prompt() তখনও চলে)
+      const canNativePrompt = ["android", "chrome", "edge", "samsung"].includes(platform);
+      if (!hasNativePrompt && !evt && canNativePrompt && "onbeforeinstallprompt" in window) {
+        const WAIT_MS = 3000;
+        setWaitLeft(Math.ceil(WAIT_MS / 1000));
+        evt = await new Promise((resolve) => {
+          const started = Date.now();
+          const tick = () => {
+            if (window.__adminInstallEvent) return resolve(window.__adminInstallEvent);
+            const elapsed = Date.now() - started;
+            if (elapsed >= WAIT_MS) return resolve(null);
+            setWaitLeft(Math.ceil((WAIT_MS - elapsed) / 1000));
+            setTimeout(tick, 100);
+          };
+          tick();
+        });
+        setWaitLeft(null);
+      }
+
+      if (!hasNativePrompt && !evt) {
+        setGuideOpen(true);
+        return;
+      }
+      const outcome = await promptInstall(evt);
       if (outcome === "unavailable") setGuideOpen(true);
     } finally {
+      setWaitLeft(null);
       setBusy(false);
     }
   };
@@ -280,25 +315,35 @@ export default function LoginInstallCard({
       <button
         type="button"
         onClick={onClick}
-        disabled={busy}
-        aria-label={`${appName} অ্যাপ ইনস্টল করুন`}
+        disabled={busy || isOpening}
+        aria-label={isInstalled ? `${appName} অ্যাপ ইনস্টল করা আছে — অ্যাপে খুলুন` : `${appName} অ্যাপ ইনস্টল করুন`}
         className={`group flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3.5 text-left shadow-sm transition hover:border-[var(--brand,#ea580c)] disabled:opacity-70 ${className}`}
       >
         <span className="flex min-w-0 items-center gap-3">
           <AppIcon src={appIcon} name={appName} accent={accent} rgbStr={rgbStr} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold text-slate-900">
-              {shopName ? `${shopName} Admin অ্যাপ ইনস্টল করুন` : "Admin অ্যাপ ইনস্টল করুন"}
+              {isInstalled
+                ? shopName ? `${shopName} Admin অ্যাপ ইনস্টল করা আছে` : "Admin অ্যাপ ইনস্টল করা আছে"
+                : shopName ? `${shopName} Admin অ্যাপ ইনস্টল করুন` : "Admin অ্যাপ ইনস্টল করুন"}
             </span>
             <span className="block truncate text-xs text-slate-500">
-              মোবাইল বা ডেস্কটপে এক ট্যাপে খুলুন — কোনো স্টোর লাগবে না
+              {waitLeft !== null
+                ? `ইনস্টল প্রস্তুত হচ্ছে… অপেক্ষা করুন — ${toBn(waitLeft)} সেকেন্ড`
+                : isInstalled
+                  ? "ক্লিক করলে অ্যাপে খুলবে"
+                  : "মোবাইল বা ডেস্কটপে এক ট্যাপে খুলুন — কোনো স্টোর লাগবে না"}
             </span>
           </span>
         </span>
-        <ArrowRight
-          size={18}
-          className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5"
-        />
+        {busy || isOpening ? (
+          <Loader2 size={18} className="shrink-0 animate-spin text-slate-400" />
+        ) : (
+          <ArrowRight
+            size={18}
+            className="shrink-0 text-slate-400 transition group-hover:translate-x-0.5"
+          />
+        )}
       </button>
 
       <InstallGuideModal

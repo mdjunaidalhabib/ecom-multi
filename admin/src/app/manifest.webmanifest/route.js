@@ -82,8 +82,20 @@ function toShortName(name) {
   return name.length <= 12 ? name : `${name.slice(0, 11).trim()}…`;
 }
 
+// ✅ পেজ থেকে navigator.getInstalledRelatedApps() দিয়ে "অ্যাপ ইনস্টল আছে কিনা"
+// জানার জন্য নিজের manifest-এর absolute URL (lib/pwaInstalled.js)
+function manifestUrl(req) {
+  const host = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").split(",")[0].trim();
+  if (!host) return "";
+  const proto =
+    (req.headers.get("x-forwarded-proto") || "").split(",")[0].trim() ||
+    (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}/manifest.webmanifest`;
+}
+
 export async function GET(req) {
   const shop = await getShopBranding(getRequestHost(req));
+  const selfUrl = manifestUrl(req);
   const shopName = shop.name;
 
   const manifest = {
@@ -103,6 +115,7 @@ export async function GET(req) {
     theme_color: "#ffffff",
     categories: ["business", "productivity", "shopping"],
     prefer_related_applications: false,
+    ...(selfUrl ? { related_applications: [{ platform: "webapp", url: selfUrl }] } : {}),
     icons: buildIcons(shop),
     shortcuts: [
       {

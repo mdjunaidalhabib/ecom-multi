@@ -15,6 +15,7 @@ import {
   Globe,
   Menu,
   PartyPopper,
+  Smartphone,
   Copy,
   Zap,
   Bell,
@@ -116,6 +117,18 @@ const GUIDES = {
   },
 };
 
+// ✅ অ্যাপ ইনস্টল করা আছে, কিন্তু ব্রাউজার সরাসরি খুলতে দিচ্ছে না — কীভাবে খুলবেন
+const OPEN_STEPS = {
+  mobile: [
+    { icon: Smartphone, title: "হোম স্ক্রিনে শপের আইকন খুঁজুন", text: "অথবা অ্যাপ লিস্ট (App drawer)-এ শপের নাম লিখে খুঁজুন।" },
+    { icon: CheckCircle2, title: "আইকনে ট্যাপ করুন", text: "অ্যাপটি আলাদা উইন্ডোতে, ব্রাউজার ছাড়াই খুলবে।" },
+  ],
+  desktop: [
+    { icon: AppWindow, title: "ঠিকানার বারের “Open in app” আইকন", text: "ঠিকানার বারের ডান পাশে ছোট অ্যাপ আইকনে ক্লিক করলে অ্যাপে খুলবে।" },
+    { icon: MonitorDown, title: "অথবা Desktop / Start মেনু থেকে", text: "শপের নামের আইকনে ক্লিক করুন — আলাদা উইন্ডোতে খুলবে।" },
+  ],
+};
+
 const BENEFITS = [
   { icon: Zap, text: "দ্রুত খোলে" },
   { icon: WifiOff, text: "কম ডাটা লাগে" },
@@ -181,6 +194,7 @@ export default function InstallGuide({ open, onClose, themeVars }) {
 
   const name = appName || "আমাদের শপ";
   const title = hasNativePrompt ? "অ্যাপ ইনস্টল করুন" : wasInstalled ? "অ্যাপ ইনস্টল করা আছে" : guide.title;
+  const isDesktop = ["chrome", "edge", "mac-safari", "firefox-desktop"].includes(platform);
 
   const primaryBtn =
     "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--theme-primary)] text-sm font-bold text-white shadow-md shadow-[var(--theme-primary)]/30 transition hover:bg-[var(--theme-primary-dark)] active:scale-[0.98]";
@@ -243,13 +257,14 @@ export default function InstallGuide({ open, onClose, themeVars }) {
               <div className="flex gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-3.5">
                 <PartyPopper className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <p className="text-[13px] leading-relaxed text-emerald-800">
-                  এই ডিভাইসে অ্যাপটি ইতিমধ্যে ইনস্টল করা আছে। হোম স্ক্রিন বা অ্যাপ লিস্ট থেকে <b>{name}</b> আইকনে চাপ দিয়ে খুলুন।
-                  আনইনস্টল করে থাকলে নিচের ধাপে আবার ইনস্টল করুন।
+                  এই ডিভাইসে <b>{name}</b> অ্যাপটি ইতিমধ্যে ইনস্টল করা আছে — নতুন করে ইনস্টল করার দরকার নেই। নিচের মতো করে খুলুন।
                 </p>
               </div>
             ) : null}
 
-            {!hasNativePrompt && <StepList steps={guide.steps} />}
+            {!hasNativePrompt && (
+              <StepList steps={wasInstalled ? OPEN_STEPS[isDesktop ? "desktop" : "mobile"] : guide.steps} />
+            )}
           </div>
         </div>
 
@@ -261,7 +276,7 @@ export default function InstallGuide({ open, onClose, themeVars }) {
             </button>
           ) : (
             <>
-              {guide.copyLink && (
+              {guide.copyLink && !wasInstalled && (
                 <button
                   type="button"
                   onClick={copyLink}

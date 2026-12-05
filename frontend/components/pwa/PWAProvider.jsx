@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import InstallGuide from "./InstallGuide";
+import { detectInstalledApp, openInstalledApp } from "../../lib/pwaInstalled";
 
 /**
  * ✅ পাবলিক শপের "অ্যাপ ইনস্টল" অবস্থা এক জায়গায় —
@@ -27,6 +28,9 @@ const PWAContext = createContext({
   promptInstall: async () => "unavailable",
   openGuide: () => {},
   isPreparing: false,
+  isInstalled: false,
+  openApp: () => {},
+  isOpening: false,
 });
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
@@ -99,6 +103,7 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
   const [guideOpen, setGuideOpen] = useState(false);
   // ইনস্টল প্রস্তুত হওয়ার অপেক্ষায় বাকি সেকেন্ড (null = অপেক্ষা চলছে না)
   const [waitLeft, setWaitLeft] = useState(null);
+  const [isOpening, setIsOpening] = useState(false);
 
   // শপভেদে আলাদা key — একই ডোমেইনে /shop/<slug> মোডে একাধিক শপ থাকতে পারে
   const installedKey = `shop-pwa-installed:${appName || "default"}`;
@@ -112,6 +117,19 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
 
     // hydrate-এর আগে ধরা prompt (src/app/layout.js-এর inline script)
     if (window.__pwaInstallEvent) setInstallEvent(window.__pwaInstallEvent);
+
+    // ✅ অন্য উপায়ে ইনস্টল করা (ব্রাউজার মেনু থেকে, অন্য ট্যাবে) বা localStorage
+    // মুছে গেলেও ব্রাউজারকে জিজ্ঞেস করে জানা যায় অ্যাপ ইনস্টল আছে কিনা
+    let cancelled = false;
+    if (!window.__pwaInstallEvent) {
+      detectInstalledApp().then((installed) => {
+        if (cancelled || !installed || window.__pwaInstallEvent) return;
+        setWasInstalled(true);
+        try {
+          localStorage.setItem(installedKey, "1");
+        } catch {}
+      });
+    }
 
     const mq = window.matchMedia?.("(display-mode: standalone)");
     const onModeChange = () => setIsStandalone(detectStandalone());
@@ -140,6 +158,7 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      cancelled = true;
       mq?.removeEventListener?.("change", onModeChange);
       window.removeEventListener("beforeinstallprompt", onBeforeInstall);
       window.removeEventListener("appinstalled", onInstalled);
@@ -197,6 +216,20 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
     setGuideOpen(true);
   }, [installEvent, platform, wasInstalled, waitLeft, promptInstall]);
 
+  // ✅ অ্যাপ ইনস্টল থাকলে বাটনের কাজ: অ্যাপটা খোলা। Android-এ সরাসরি অ্যাপ
+  // খোলে; ডেস্কটপ/iPhone-এ ব্রাউজার সেটা দেয় না — তখন গাইড মডালে "হোম
+  // স্ক্রিন/ঠিকানার বার থেকে খুলুন" নির্দেশনা দেখানো হয়।
+  const openApp = useCallback(async () => {
+    if (isOpening) return;
+    // অ্যাপের scope = manifest-এর ফোল্ডার ("/" বা "/shop/<slug>/")
+    const manifestHref = document.querySelector('link[rel="manifest"]')?.href;
+    const startUrl = manifestHref ? new URL("./", manifestHref).href : "/";
+    setIsOpening(true);
+    const opened = await openInstalledApp(startUrl);
+    setIsOpening(false);
+    if (!opened) setGuideOpen(true);
+  }, [isOpening]);
+
   const closeGuide = useCallback(() => setGuideOpen(false), []);
 
   const value = {
@@ -209,6 +242,10 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
     promptInstall,
     openGuide,
     isPreparing: waitLeft !== null,
+    // prompt এসেছে মানে ইনস্টল নেই — তাই installEvent থাকলে false
+    isInstalled: wasInstalled && !installEvent,
+    openApp,
+    isOpening,
   };
 
   return (
