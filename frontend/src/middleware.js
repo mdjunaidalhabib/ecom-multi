@@ -147,7 +147,7 @@ export function middleware(req) {
 
 export const config = {
   matcher: [
-    // Run on all pages except Next.js static/image assets and the favicon.
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    // Run on all pages except Next.js static/image assets (favicon.ico is per-shop, see src/app/favicon.ico/route.js).
+    "/((?!_next/static|_next/image).*)",
   ],
 };

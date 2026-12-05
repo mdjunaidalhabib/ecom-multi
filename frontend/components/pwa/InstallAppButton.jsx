@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Smartphone } from "lucide-react";
+import { Download, Loader2, Smartphone } from "lucide-react";
 import { usePWA } from "./PWAProvider";
 
 /**
@@ -22,11 +22,12 @@ export default function InstallAppButton({
   labelClassName = "",
   onClick,
 }) {
-  const { isStandalone, hasNativePrompt, openGuide } = usePWA();
+  const { isStandalone, hasNativePrompt, openGuide, isPreparing } = usePWA();
 
   if (isStandalone) return null;
 
   const handleClick = () => {
+    if (isPreparing) return;
     onClick?.();
     openGuide();
   };
@@ -41,10 +42,11 @@ export default function InstallAppButton({
       <button
         type="button"
         onClick={handleClick}
+        aria-busy={isPreparing}
         aria-label="অ্যাপ ইনস্টল করুন"
         className={`relative inline-flex items-center gap-2 text-sm font-semibold transition-colors duration-200 active:scale-[0.98] ${className}`}
       >
-        <Smartphone className={iconClassName} />
+        {isPreparing ? <Loader2 className={`${iconClassName} animate-spin`} /> : <Smartphone className={iconClassName} />}
         অ্যাপ ইনস্টল করুন
         {readyDot}
       </button>
@@ -53,9 +55,10 @@ export default function InstallAppButton({
 
   if (variant === "row") {
     return (
-      <button type="button" onClick={handleClick} className={`flex w-full items-center text-left ${className}`}>
+      <button type="button" onClick={handleClick}
+        aria-busy={isPreparing} className={`flex w-full items-center text-left ${className}`}>
         <span className="relative">
-          <Download className={iconClassName} />
+          {isPreparing ? <Loader2 className={`${iconClassName} animate-spin`} /> : <Download className={iconClassName} />}
           {readyDot}
         </span>
         <span className="flex-1">{label}</span>
@@ -67,11 +70,12 @@ export default function InstallAppButton({
     <button
       type="button"
       onClick={handleClick}
+        aria-busy={isPreparing}
       title="অ্যাপ হিসেবে ইনস্টল করুন"
       aria-label="অ্যাপ ইনস্টল করুন"
       className={`relative ${className}`}
     >
-      <Download className={iconClassName} />
+      {isPreparing ? <Loader2 className={`${iconClassName} animate-spin`} /> : <Download className={iconClassName} />}
       {label && <span className={labelClassName}>{label}</span>}
       {readyDot}
     </button>

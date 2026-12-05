@@ -26,7 +26,33 @@ const PWAContext = createContext({
   appIcon: "",
   promptInstall: async () => "unavailable",
   openGuide: () => {},
+  isPreparing: false,
 });
+
+const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
+const toBn = (n) => String(n).replace(/d/g, (d) => BN_DIGITS[d]);
+
+// ⏳ ইনস্টল প্রস্তুত হওয়ার অপেক্ষায় নিচে ছোট toast — spinner + বাকি সেকেন্ড
+function PreparingToast({ seconds, appIcon, appName, themeVars }) {
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[10000] flex justify-center px-4"
+      style={themeVars}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="flex items-center gap-3 rounded-2xl bg-gray-900/95 px-4 py-3 text-white shadow-2xl animate-[pwaToast_.2s_ease-out]">
+        {appIcon ? <img src={appIcon} alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-cover" /> : null}
+        <span className="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+        <div className="text-sm leading-tight">
+          <p className="font-semibold">অ্যাপ ইনস্টল প্রস্তুত হচ্ছে…</p>
+          <p className="text-xs text-white/70">অনুগ্রহ করে অপেক্ষা করুন — {toBn(seconds)} সেকেন্ড</p>
+        </div>
+      </div>
+      <style>{`@keyframes pwaToast { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }`}</style>
+    </div>
+  );
+}
 
 export function usePWA() {
   return useContext(PWAContext);
@@ -71,6 +97,8 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
   const [installEvent, setInstallEvent] = useState(null);
   const [wasInstalled, setWasInstalled] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  // ইনস্টল প্রস্তুত হওয়ার অপেক্ষায় বাকি সেকেন্ড (null = অপেক্ষা চলছে না)
+  const [waitLeft, setWaitLeft] = useState(null);
 
   // শপভেদে আলাদা key — একই ডোমেইনে /shop/<slug> মোডে একাধিক শপ থাকতে পারে
   const installedKey = `shop-pwa-installed:${appName || "default"}`;
@@ -118,11 +146,12 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
     };
   }, [installedKey]);
 
-  const promptInstall = useCallback(async () => {
-    if (!installEvent) return "unavailable";
+  const promptInstall = useCallback(async (eventOverride) => {
+    const evt = eventOverride || installEvent || window.__pwaInstallEvent;
+    if (!evt) return "unavailable";
     try {
-      await installEvent.prompt();
-      const { outcome } = await installEvent.userChoice;
+      await evt.prompt();
+      const { outcome } = await evt.userChoice;
       // একটা prompt event একবারই ব্যবহার করা যায়
       window.__pwaInstallEvent = null;
       setInstallEvent(null);
@@ -133,13 +162,40 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
   }, [installEvent]);
 
   // বাটনের কাজ: সম্ভব হলে সরাসরি ব্রাউজারের ইনস্টল ডায়ালগ, নাহলে গাইড
+  //
+  // ⚡ Chrome/Edge/Samsung পেজ লোডের ১–৩ সেকেন্ড পরে beforeinstallprompt দেয় —
+  // তার আগে ক্লিক করলে আগে সরাসরি গাইড খুলে যেতো। এখন Chromium ব্রাউজারে
+  // ক্লিকের পর সর্বোচ্চ ~৩ সেকেন্ড ইভেন্টের জন্য অপেক্ষা করা হয় (Chrome-এর
+  // user-activation ~৫ সেকেন্ড টেকে, তাই prompt() তখনও কাজ করে)। ইভেন্ট
+  // এলেই সরাসরি ব্রাউজারের ইনস্টল ডায়ালগ, না এলে তবেই গাইড।
   const openGuide = useCallback(async () => {
-    if (installEvent) {
-      const outcome = await promptInstall();
+    let evt = installEvent || window.__pwaInstallEvent;
+
+    const canNativePrompt = ["android", "chrome", "edge", "samsung"].includes(platform);
+    if (!evt && canNativePrompt && !wasInstalled && "onbeforeinstallprompt" in window) {
+      if (waitLeft !== null) return; // অপেক্ষা চলাকালীন আবার ক্লিক — উপেক্ষা
+      const WAIT_MS = 3000;
+      setWaitLeft(Math.ceil(WAIT_MS / 1000));
+      evt = await new Promise((resolve) => {
+        const started = Date.now();
+        const tick = () => {
+          if (window.__pwaInstallEvent) return resolve(window.__pwaInstallEvent);
+          const elapsed = Date.now() - started;
+          if (elapsed >= WAIT_MS) return resolve(null);
+          setWaitLeft(Math.ceil((WAIT_MS - elapsed) / 1000));
+          setTimeout(tick, 100);
+        };
+        tick();
+      });
+      setWaitLeft(null);
+    }
+
+    if (evt) {
+      const outcome = await promptInstall(evt);
       if (outcome !== "unavailable") return;
     }
     setGuideOpen(true);
-  }, [installEvent, promptInstall]);
+  }, [installEvent, platform, wasInstalled, waitLeft, promptInstall]);
 
   const closeGuide = useCallback(() => setGuideOpen(false), []);
 
@@ -152,12 +208,16 @@ export default function PWAProvider({ children, appName = "", appIcon = "", them
     appIcon,
     promptInstall,
     openGuide,
+    isPreparing: waitLeft !== null,
   };
 
   return (
     <PWAContext.Provider value={value}>
       {children}
       <InstallGuide open={guideOpen} onClose={closeGuide} themeVars={themeVars} />
+      {waitLeft !== null && (
+        <PreparingToast seconds={waitLeft} appIcon={appIcon} appName={appName} themeVars={themeVars} />
+      )}
     </PWAContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Store } from "lucide-react";
 import { permanentRedirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -113,7 +114,9 @@ export async function generateMetadata({ params }) {
   // ঝাপসা দেখাতো। logo আপলোডের সময় বানানো 192 PNG ভ্যারিয়েন্টটাই এখানে
   // সবচেয়ে ভালো (backend/src/services/brandIconService.js), সেটা না থাকলে
   // আগের মতোই favicon-এ ফলব্যাক।
-  const appleIcon = shop?.branding?.pwaIcon192 || favicon;
+  const pwaIcon192 = shop?.branding?.pwaIcon192;
+  const appleIcon = pwaIcon192 || favicon;
+  const hasShopIcon = Boolean(pwaIcon192 || favicon);
 
   return {
     ...(origin ? { metadataBase: new URL(origin) } : {}),
@@ -149,11 +152,23 @@ export async function generateMetadata({ params }) {
       title: toShortName(title),
       statusBarStyle: "default",
     },
-    icons: {
-      icon: favicon || "/favicon.ico",
-      shortcut: favicon || "/favicon.ico",
-      apple: appleIcon || "/favicon.ico",
-    },
+    // ✅ Google সার্চের favicon এর শর্ত: বর্গাকার ও 48px এর গুণিতক। 64×64
+    // favicon সেটা পূরণ করে না, তাই Google রুট "/favicon.ico" (আগে প্ল্যাটফর্মের
+    // লোগো) নিয়ে নিত। 192×192 PNG (48×4) আগে দেওয়া হলো যাতে Google শপের
+    // লোগোই নেয়; "/favicon.ico" নিজেও এখন শপ-অনুযায়ী (src/app/favicon.ico/route.js)।
+    // শপের লোগো না থাকলে icons ফাঁকা অ্যারে — নাহলে root layout-এর
+    // "/favicon.ico" inherit হতো; প্ল্যাটফর্মের লোগো শপে কখনো দেখাবে না।
+    icons: hasShopIcon
+      ? {
+          icon: [
+            ...(pwaIcon192 ? [{ url: pwaIcon192, sizes: "192x192", type: "image/png" }] : []),
+            ...(favicon ? [{ url: favicon, sizes: "64x64", type: "image/png" }] : []),
+            { url: "/favicon.ico", sizes: "any" },
+          ],
+          shortcut: favicon || pwaIcon192,
+          apple: appleIcon,
+        }
+      : { icon: [], shortcut: [], apple: [] },
   };
 }
 
@@ -240,12 +255,12 @@ export default async function ShopLayout({ children, params }) {
         <p className="mt-4 text-2xl text-gray-600">
           উফস! এই শপটি খুঁজে পাওয়া যাচ্ছে না
         </p>
-        <a
+        <Link
           href="/"
           className="mt-6 rounded-full bg-violet-700 px-6 py-2.5 text-white shadow-xl hover:bg-fuchsia-600 transition-all duration-300"
         >
           হোমে ফিরে যান
-        </a>
+        </Link>
       </div>
     );
   }
