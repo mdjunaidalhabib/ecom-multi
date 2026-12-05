@@ -205,5 +205,12 @@ export async function proxy(req) {
 
 export const config = {
   // static asset ছাড়া সব — পুরনো domain-এ কোনো page/API-ই চলবে না
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  //
+  // ⚡ PWA ফাইল (manifest, SW, আইকন, offline পেজ) বাদ — এগুলোর জন্যও আগে
+  // backend-এ host-status কল (৩ সেকেন্ড পর্যন্ত) হতো, ফলে Chrome-এর
+  // installability চেক আর install prompt দেরিতে আসত। পুরনো domain-এ পেজই
+  // খোলে না, তাই এগুলো খোলা থাকলে কোনো ক্ষতি নেই।
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|icons/|admin-sw\\.js|manifest\\.webmanifest|offline\\.html).*)",
+  ],
 };

@@ -201,6 +201,8 @@ export default function PWAProvider({ children }) {
     const onBeforeInstall = (e) => {
       // ব্রাউজারের নিজের mini-infobar বন্ধ রেখে নিজেদের সুন্দর UI থেকে দেখানো হয়
       e.preventDefault();
+      // frontend-এর মতো — যেকোনো কম্পোনেন্ট window থেকেও সর্বশেষ prompt পায়
+      window.__adminInstallEvent = e;
       setInstallEvent(e);
       // prompt এসেছে মানে অ্যাপ এখন ইনস্টল নেই (আনইনস্টল করা হয়েছে)
       setWasInstalled(false);

@@ -20,9 +20,6 @@ import {
 } from "lucide-react";
 import { usePWA } from "./PWAProvider";
 
-const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
-const toBn = (n) => String(n).replace(/d/g, (d) => BN_DIGITS[d]);
-
 // ✅ লগইন পেজে (পাবলিক — লগইন ছাড়াই) অ্যাপ ইনস্টলের অপশন।
 //
 // আগে বাটনটা শুধু তখনই দেখাত যখন ব্রাউজার নিজে `beforeinstallprompt` দিত।
@@ -153,8 +150,20 @@ function AppIcon({ src, name, accent, rgbStr, size = 36 }) {
   );
 }
 
-function InstallGuideModal({ open, onClose, platform, appName, appIcon, accent, rgbStr }) {
+function InstallGuideModal({
+  open,
+  onClose,
+  platform,
+  appName,
+  appIcon,
+  accent,
+  rgbStr,
+  nativeReady,
+  waitingForNative,
+  onNativeInstall,
+}) {
   const [copied, setCopied] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const guide = GUIDES[platform] || GUIDES.other;
 
   // Esc দিয়ে বন্ধ + খোলা অবস্থায় পেছনের পেজ স্ক্রল বন্ধ
@@ -207,6 +216,39 @@ function InstallGuideModal({ open, onClose, platform, appName, appIcon, accent, 
         </div>
 
         <div className="overflow-y-auto px-5 py-4">
+          {/* ⚡ ব্রাউজার ইনস্টলের জন্য প্রস্তুত হলেই (beforeinstallprompt) এখানে
+          এক ক্লিকের বাটন চলে আসে — গাইড বন্ধ করে আবার চাপতে হয় না */}
+          {nativeReady ? (
+            <button
+              type="button"
+              disabled={installing}
+              onClick={async () => {
+                setInstalling(true);
+                try {
+                  await onNativeInstall();
+                } finally {
+                  setInstalling(false);
+                }
+              }}
+              className="mb-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-70"
+              style={{ backgroundColor: accent }}
+            >
+              {installing ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
+              এক ক্লিকে ইনস্টল করুন
+            </button>
+          ) : waitingForNative ? (
+            <div
+              className="mb-4 flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-[13px] leading-snug text-slate-600"
+              style={{ borderColor: `rgba(${rgbStr},0.25)`, backgroundColor: `rgba(${rgbStr},0.05)` }}
+            >
+              <Loader2 size={18} className="shrink-0 animate-spin" style={{ color: accent }} />
+              <span>
+                ব্রাউজার এক-ক্লিক ইনস্টল প্রস্তুত করছে — পেজে একটু থাকলে এখানেই বাটন চলে আসবে।
+                অপেক্ষা করতে না চাইলে নিচের ধাপগুলো অনুসরণ করুন।
+              </span>
+            </div>
+          ) : null}
+
           <ol className="space-y-2.5">
             {guide.steps.map(({ icon: Icon, title, text }, i) => (
               <li key={title} className="flex gap-3 rounded-2xl bg-slate-50 p-3">
@@ -256,9 +298,12 @@ export default function LoginInstallCard({
   const { ready, isStandalone, hasNativePrompt, platform, promptInstall, isInstalled, openApp, isOpening } = usePWA();
   const [busy, setBusy] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
-  // ইনস্টল প্রস্তুত হওয়ার অপেক্ষায় বাকি সেকেন্ড (null = অপেক্ষা চলছে না)
-  const [waitLeft, setWaitLeft] = useState(null);
   const closeGuide = useCallback(() => setGuideOpen(false), []);
+
+  // ইনস্টল হয়ে গেলে (গাইড খোলা থাকা অবস্থায় ব্রাউজার মেনু থেকে হলেও) গাইড বন্ধ
+  useEffect(() => {
+    if (isInstalled) setGuideOpen(false);
+  }, [isInstalled]);
 
   // hydrate-এর আগে বা অ্যাপের ভেতরে (standalone) কিছু দেখানো হয় না
   if (!ready || isStandalone) return null;
@@ -267,47 +312,42 @@ export default function LoginInstallCard({
   const appName = shopName ? `${shopName} Admin` : "Shop Admin";
   const appIcon = brand?.pwaIcon192 || brand?.favicon || brand?.logo || "";
 
+  // Chrome/Edge/Samsung — যেখানে ব্রাউজার নিজে এক-ক্লিক ইনস্টল দিতে পারে
+  const canNativePrompt =
+    ["android", "chrome", "edge", "samsung"].includes(platform) &&
+    "onbeforeinstallprompt" in window;
+
+  const runNativeInstall = async () => {
+    const outcome = await promptInstall(window.__adminInstallEvent || undefined);
+    if (outcome === "accepted") setGuideOpen(false);
+    return outcome;
+  };
+
+  // ✅ ক্লিক → prompt তৈরি থাকলে সাথে সাথে ব্রাউজারের ইনস্টল ডায়ালগ।
+  //
+  // আগে prompt না থাকলে ৩ সেকেন্ড আটকে রেখে তারপর গাইড দেখানো হতো। কিন্তু
+  // Chrome নতুন সাইটে beforeinstallprompt দেয় ব্যবহারকারী পেজে অন্তত একবার
+  // ক্লিক করার আর মোট ~৩০ সেকেন্ড থাকার পরে (engagement নিয়ম) — তাই লগইন
+  // পেজে ঢুকেই ক্লিক করলে ৩ সেকেন্ডে প্রায় কখনোই আসত না: অপেক্ষাও হতো, শেষে
+  // গাইডও। এখন গাইড সাথে সাথে খোলে, আর ব্রাউজার প্রস্তুত হলেই গাইডের উপরে
+  // "এক ক্লিকে ইনস্টল" বাটন চলে আসে (কার্ডটাও তখন এক ক্লিকেই ইনস্টল করে)।
   const onClick = async () => {
     // ✅ অ্যাপ ইনস্টল করা আছে — ক্লিকে অ্যাপ খোলে (ইনস্টল গাইড নয়)
     if (isInstalled) {
       openApp();
       return;
     }
-    setBusy(true);
-    try {
-      let evt = window.__adminInstallEvent || null;
-
-      // ⚡ Chrome/Edge/Samsung পেজ লোডের ১–৩ সেকেন্ড পরে install prompt দেয় —
-      // তার আগে ক্লিক করলে সরাসরি গাইড না খুলে সর্বোচ্চ ~৩ সেকেন্ড অপেক্ষা
-      // (Chrome-এর user-activation ~৫ সেকেন্ড টেকে, তাই prompt() তখনও চলে)
-      const canNativePrompt = ["android", "chrome", "edge", "samsung"].includes(platform);
-      if (!hasNativePrompt && !evt && canNativePrompt && "onbeforeinstallprompt" in window) {
-        const WAIT_MS = 3000;
-        setWaitLeft(Math.ceil(WAIT_MS / 1000));
-        evt = await new Promise((resolve) => {
-          const started = Date.now();
-          const tick = () => {
-            if (window.__adminInstallEvent) return resolve(window.__adminInstallEvent);
-            const elapsed = Date.now() - started;
-            if (elapsed >= WAIT_MS) return resolve(null);
-            setWaitLeft(Math.ceil((WAIT_MS - elapsed) / 1000));
-            setTimeout(tick, 100);
-          };
-          tick();
-        });
-        setWaitLeft(null);
+    if (hasNativePrompt || window.__adminInstallEvent) {
+      setBusy(true);
+      try {
+        const outcome = await runNativeInstall();
+        if (outcome === "unavailable") setGuideOpen(true);
+      } finally {
+        setBusy(false);
       }
-
-      if (!hasNativePrompt && !evt) {
-        setGuideOpen(true);
-        return;
-      }
-      const outcome = await promptInstall(evt);
-      if (outcome === "unavailable") setGuideOpen(true);
-    } finally {
-      setWaitLeft(null);
-      setBusy(false);
+      return;
     }
+    setGuideOpen(true);
   };
 
   return (
@@ -328,10 +368,10 @@ export default function LoginInstallCard({
                 : shopName ? `${shopName} Admin অ্যাপ ইনস্টল করুন` : "Admin অ্যাপ ইনস্টল করুন"}
             </span>
             <span className="block truncate text-xs text-slate-500">
-              {waitLeft !== null
-                ? `ইনস্টল প্রস্তুত হচ্ছে… অপেক্ষা করুন — ${toBn(waitLeft)} সেকেন্ড`
-                : isInstalled
-                  ? "ক্লিক করলে অ্যাপে খুলবে"
+              {isInstalled
+                ? "ক্লিক করলে অ্যাপে খুলবে"
+                : hasNativePrompt
+                  ? "এক ক্লিকেই ইনস্টল হবে — কোনো স্টোর লাগবে না"
                   : "মোবাইল বা ডেস্কটপে এক ট্যাপে খুলুন — কোনো স্টোর লাগবে না"}
             </span>
           </span>
@@ -354,6 +394,9 @@ export default function LoginInstallCard({
         appIcon={appIcon}
         accent={accent}
         rgbStr={rgbStr}
+        nativeReady={hasNativePrompt}
+        waitingForNative={canNativePrompt && !hasNativePrompt}
+        onNativeInstall={runNativeInstall}
       />
     </>
   );
