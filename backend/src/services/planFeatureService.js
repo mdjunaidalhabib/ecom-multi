@@ -10,6 +10,7 @@ const FALLBACK_FEATURES = {
   landingPages: false,
   fullStorefront: true,
   invoiceCustomization: false,
+  fraudChecker: false,
   maxProducts: 0, // 0 = আনলিমিটেড
   maxAdmins: 2,
 };

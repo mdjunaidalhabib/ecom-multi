@@ -1,5 +1,6 @@
 import express from "express";
 import Order from "../../models/Order.js";
+import { scheduleOrderFraudCheck } from "../../services/fraudCheckService.js";
 import StockMovement from "../../models/StockMovement.js";
 import { moveToTrash } from "../../../utils/trash/trash.helpers.js";
 import { releasePromoUsage } from "../../services/promoService.js";
@@ -324,6 +325,9 @@ router.post("/", async (req, res) => {
           stockErr?.message || "Stock not available / Inventory update failed",
       });
     }
+
+    // 🛡️ কাস্টমারের কুরিয়ার হিস্ট্রি ব্যাকগ্রাউন্ডে চেক (শুধু online অর্ডারে)
+    scheduleOrderFraudCheck(created);
 
     res.status(201).json(created);
   } catch (err) {
@@ -1305,6 +1309,15 @@ router.put("/:id", async (req, res) => {
       };
     }
 
+    // 🛡️ ফোন নাম্বার বদলালে আগের নাম্বারের fraud snapshot আর প্রযোজ্য না —
+    // মুছে দিয়ে নতুন নাম্বারের জন্য ব্যাকগ্রাউন্ডে আবার চেক হবে (নিচে)
+    const phoneChanged =
+      updateData.billing &&
+      String(updateData.billing.phone || "") !== String(current.billing?.phone || "");
+    if (phoneChanged) {
+      updateData.fraudCheck = {};
+    }
+
     // ✅ Locked অর্ডার এডিট (শুধু owner/admin পারে) — History-তে audit এন্ট্রি
     const mongoUpdate = { ...updateData };
     if (isLocked && ownerEdit) {
@@ -1371,6 +1384,8 @@ router.put("/:id", async (req, res) => {
         return sendOrderStatusError(res, statusErr);
       }
     }
+
+    if (phoneChanged) scheduleOrderFraudCheck(updated);
 
     // ⚠️ Response shape আগের মতোই (order object) — warnings আলাদা field-এ
     const extras = {};

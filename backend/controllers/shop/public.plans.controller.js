@@ -20,6 +20,7 @@ const FEATURE_CATALOG = [
   { key: "customDomain", label: "কাস্টম ডোমেইন" },
   { key: "landingPages", label: "ল্যান্ডিং পেজ বিল্ডার" },
   { key: "invoiceCustomization", label: "ইনভয়েস কাস্টমাইজেশন" },
+  { key: "fraudChecker", label: "কুরিয়ার ফ্রড চেকার" },
 ];
 
 // প্রোডাক্ট/অর্ডার/অ্যাডমিন — সবসময় "আছে" ধরনের লিমিট লাইন। maxProducts = 0 মানে

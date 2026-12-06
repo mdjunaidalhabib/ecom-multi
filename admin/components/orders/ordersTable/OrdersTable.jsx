@@ -31,6 +31,7 @@ import {
   isWholesale,
 } from "../shared/utils";
 import { ChannelBadge, WholesalePaymentInfo } from "../shared/WholesaleBadges";
+import FraudBadge from "../shared/FraudBadge";
 import useOrdersManager from "../hooks/useOrdersManager";
 import StatusTabs from "./StatusTabs";
 import BulkActions from "./BulkActions";
@@ -265,7 +266,10 @@ export default function OrdersTable({
                     {/* CUSTOMER */}
                     <td className="p-2">
                       <div className="font-semibold">{o.billing?.name}</div>
-                      <div>{o.billing?.phone}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>{o.billing?.phone}</span>
+                        <FraudBadge order={o} />
+                      </div>
                       <div>{o.billing?.address}</div>
                     </td>
                     {/* ITEMS */}

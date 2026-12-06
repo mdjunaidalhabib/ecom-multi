@@ -1,6 +1,7 @@
 import Plan, { listActivePlans } from "../../src/models/Plan.js";
 import Shop from "../../src/models/Shop.js";
 import Theme from "../../src/models/Theme.js";
+import { invalidatePlanFraudCache } from "../../src/services/fraudAddonService.js";
 
 const BOOLEAN_KEYS = [
   "customDomain",
@@ -10,6 +11,7 @@ const BOOLEAN_KEYS = [
   "landingPages",
   "fullStorefront",
   "invoiceCustomization",
+  "fraudChecker",
 ];
 const NUMBER_KEYS = ["maxProducts", "maxAdmins"];
 
@@ -216,6 +218,8 @@ export const updatePlan = async (req, res) => {
     }
 
     await plan.save();
+    // 🛡️ Fraud Checker টিক বদলালে সাথে সাথে কার্যকর
+    invalidatePlanFraudCache();
     return res.json(plan);
   } catch (err) {
     console.error("updatePlan error:", err);

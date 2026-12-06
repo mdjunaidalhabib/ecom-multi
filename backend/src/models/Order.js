@@ -234,6 +234,34 @@ const orderSchema = new mongoose.Schema(
     },
 
     /* ===========================
+       ✅ COURIER FRAUD CHECK (snapshot)
+       - কাস্টমারের ফোন নাম্বারের কুরিয়ার ডেলিভারি হিস্ট্রি + এই শপের
+         আগের অর্ডার মিলিয়ে risk — অর্ডার লিস্টে badge দেখানোর জন্য
+         এখানে ছোট একটা snapshot রাখা হয় (প্রতিবার API কল না করে)
+       - পূর্ণ রিপোর্ট: GET /admin/fraud-check/orders/:id
+       - লেখা হয় শুধু services/fraudCheckService.js থেকে
+    ============================ */
+    fraudCheck: {
+      // new | low | medium | high
+      level: { type: String, default: null },
+      // 0–100 (বেশি = নিরাপদ), ডেটা না থাকলে null
+      score: { type: Number, default: null },
+      courierTotal: { type: Number, default: 0 },
+      courierSuccess: { type: Number, default: 0 },
+      courierCancelled: { type: Number, default: 0 },
+      // courierTotal + শুধু-হার-দেওয়া কুরিয়ারের (SteadFast) আনুমানিক পার্সেল
+      courierApprox: { type: Number, default: 0 },
+      courierRatio: { type: Number, default: 0 },
+      // BD Courier-এ মার্চেন্টদের ফ্রড রিপোর্টের সংখ্যা
+      courierReports: { type: Number, default: 0 },
+      shopDelivered: { type: Number, default: 0 },
+      shopCancelled: { type: Number, default: 0 },
+      // কুরিয়ার API কল করা যায়নি (key নেই/এরর) — শুধু শপের হিস্ট্রি থেকে হিসাব
+      partial: { type: Boolean, default: false },
+      checkedAt: { type: Date, default: null },
+    },
+
+    /* ===========================
        ✅ LEGACY FIELD FOR COMPATIBILITY
     ============================ */
     trackingId: { type: String, default: null },

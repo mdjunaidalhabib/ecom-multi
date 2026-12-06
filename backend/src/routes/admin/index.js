@@ -17,6 +17,8 @@ import deliveryChargeAdmin from "./deliveryCharge.admin.js";
 import orderMailSend from "./order-mail-send.js";
 import courierStatusRouter from "./courierStatus.js";
 import courierLiveRouter from "./courierLive.js";
+import fraudCheckAdminRoutes from "./fraudCheck.admin.routes.js";
+import fraudCheckPackagesRoutes from "./fraudCheckPackages.admin.routes.js";
 import FloatingActionButton from "./FloatingActionButton.admin.route.js";
 import homeBadgeAdminRoutes from "./homeBadge.admin.js";
 import facebookGroupAdminRoutes from "./facebookGroup.admin.routes.js";
@@ -88,6 +90,10 @@ router.use("/tutorials", tutorialsAdminRoutes);
 router.use("/platform-tracking", platformTrackingRoutes);
 router.use("/platform-projects", platformProjectsRoutes);
 
+// ✅ Fraud Checker add-on প্যাকেজ ক্যাটালগ + শপে assign — /plans-এর মতোই
+// platform-wide, super-admin-only (protect+superAdminOnly routes ফাইলেই আছে)
+router.use("/fraud-check-packages", fraudCheckPackagesRoutes);
+
 // ✅ এখান থেকে নিচের সব admin route এর জন্য valid admin session +
 // active shop context বাধ্যতামূলক (আগে অনেক রুটে কোনো auth check-ই ছিল না —
 // এটা সেটাও ফিক্স করে দিচ্ছে)
@@ -95,6 +101,8 @@ router.use(protect, requireShopContext);
 
 router.use("/products", requirePermission("products"), productAdminRoutes);
 router.use("/orders", requirePermission("orders"), orderAdminRoutes);
+// ✅ কুরিয়ার fraud checker — অর্ডার যে দেখতে পারে সে-ই কাস্টমারের ঝুঁকি দেখতে পারবে
+router.use("/fraud-check", requirePermission("orders"), fraudCheckAdminRoutes);
 router.use("/users", requirePermission("users"), usersAdminRoutes);
 router.use("/staff", staffAdminRoutes);
 router.use("/navbar", requirePermission("settings"), navbarAdminRoutes);

@@ -55,6 +55,11 @@ const planSchema = new mongoose.Schema(
       landingPages: { type: Boolean, default: false },
       fullStorefront: { type: Boolean, default: true },
       invoiceCustomization: { type: Boolean, default: false },
+      // 🛡️ এই প্ল্যানের শপগুলো Courier Fraud Checker পাবে কিনা। টিক দিলে
+      // ডিফল্ট ভাবে ফ্রি প্যাকেজ (FraudCheckPackage.isDefault, যেমন দিনে ২টি
+      // চেক) চালু থাকে, লিমিট শেষে পেইড প্যাকেজে আপগ্রেড। টিক না দিলে ফ্রি/
+      // পেইড কোনোটাই না — দেখুন services/fraudAddonService.js
+      fraudChecker: { type: Boolean, default: false },
     },
 
     limits: {
@@ -82,9 +87,10 @@ const ALL_FEATURES_ON = {
   landingPages: true,
   fullStorefront: true,
   invoiceCustomization: true,
+  fraudChecker: true, // 🛡️ Courier Fraud Checker (ডিফল্ট ফ্রি প্যাকেজ, লিমিট শেষে আপগ্রেড)
 };
 
-const SEED_PLANS = [
+export const SEED_PLANS = [
   {
     key: "starter",
     name: "Starter",
@@ -100,6 +106,7 @@ const SEED_PLANS = [
       landingPages: false,
       fullStorefront: true,
       invoiceCustomization: false,
+      fraudChecker: false,
     },
     limits: { maxProducts: 0, maxAdmins: 2 },
   },

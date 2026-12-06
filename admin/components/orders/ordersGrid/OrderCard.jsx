@@ -30,6 +30,8 @@ import {
   wholesaleDue,
 } from "../shared/utils";
 import { ChannelBadge, WholesalePaymentInfo } from "../shared/WholesaleBadges";
+import FraudBadge, { FraudPill, useFraudCheckEnabled } from "../shared/FraudBadge";
+import { isCheckablePhone } from "../shared/fraudCheck";
 
 export default function OrderCard({
   o,
@@ -60,6 +62,7 @@ export default function OrderCard({
   const moreCount = (o.items?.length || 0) - firstTwo.length;
 
   const isAdminCreated = o?.createdBy === "admin";
+  const fraudEnabled = useFraudCheckEnabled();
 
   const handleStatusUpdate = async (id, newStatus, order) => {
     try {
@@ -108,6 +111,11 @@ export default function OrderCard({
               </div>
 
               <ChannelBadge o={o} compact />
+
+              {/* 🛡️ চেক করা থাকলে compact header-এই ঝুঁকি দেখায় (ক্লিক = কার্ড খোলে) */}
+              {fraudEnabled && o.fraudCheck?.level && isCheckablePhone(o.billing?.phone) && (
+                <FraudPill snap={o.fraudCheck} size="xs" />
+              )}
             </div>
 
             {/* Cancel Reason */}
@@ -178,6 +186,9 @@ export default function OrderCard({
               </div>
               <div className="text-[10px] text-gray-600 dark:text-slate-400">
                 {o.billing?.phone}
+              </div>
+              <div className="mt-1">
+                <FraudBadge order={o} size="xs" />
               </div>
               <div className="text-[10px] text-gray-500 dark:text-slate-400 line-clamp-2 mt-1 italic">
                 {o.billing?.address}

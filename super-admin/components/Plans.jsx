@@ -101,6 +101,7 @@ const TOGGLE_FEATURES = [
   { key: "landingPages", label: "Landing Pages (single-product ad পেজ)" },
   { key: "fullStorefront", label: "Full Storefront (মাল্টি-প্রোডাক্ট ক্যাটালগ)" },
   { key: "invoiceCustomization", label: "Invoice Customization (কাস্টম ইনভয়েস ডিজাইন)" },
+  { key: "fraudChecker", label: "Fraud Checker (টিক দিলে পাবে — ডিফল্ট ফ্রি প্যাকেজ চালু, লিমিট শেষে আপগ্রেড)" },
 ];
 const LIMIT_FEATURES = [
   { key: "maxProducts", label: "Products" },
@@ -126,6 +127,7 @@ const emptyForm = () => ({
   landingPages: false,
   fullStorefront: true,
   invoiceCustomization: false,
+  fraudChecker: false,
   maxProducts: 0, // 0 = আনলিমিটেড
   maxAdmins: 1,
 });
@@ -147,6 +149,7 @@ const formFromPlan = (plan) => ({
   landingPages: !!plan.features?.landingPages,
   fullStorefront: plan.features?.fullStorefront !== false,
   invoiceCustomization: !!plan.features?.invoiceCustomization,
+  fraudChecker: !!plan.features?.fraudChecker,
   maxProducts: plan.limits?.maxProducts ?? 0,
   maxAdmins: plan.limits?.maxAdmins ?? 0,
 });
@@ -174,30 +177,47 @@ export default function Plans() {
   const notify = (message, type = "success") => setToast({ message, type });
 
   const loadAll = async () => {
-    try {
-      setLoading(true);
-      const [plansRes, shopsRes, themesRes, announcementRes] = await Promise.all([
-        fetch("/api/admin/plans"),
-        fetch("/api/admin/shops"),
-        fetch("/api/admin/themes"),
-        fetch("/api/admin/announcement"),
-      ]);
-      const [plansData, shopsData, themesData, announcementData] = await Promise.all([
-        plansRes.json(),
-        shopsRes.json(),
-        themesRes.json(),
-        announcementRes.json(),
-      ]);
-      setPlans(Array.isArray(plansData) ? plansData : []);
-      setShops(Array.isArray(shopsData) ? shopsData : []);
-      setThemes(Array.isArray(themesData) ? themesData : []);
-      setAnnouncement(announcementData?.text || "");
-      setAnnouncementInput(announcementData?.text || "");
-    } catch {
-      notify("Plans লোড করা যায়নি", "error");
-    } finally {
-      setLoading(false);
+    setLoading(true);
+    // ✅ প্রতিটা API আলাদা ভাবে — একটা (যেমন shops/announcement) ফেল করলেও
+    // বাকিগুলো (বিশেষ করে plans) দেখাবে; কোনটা ফেল করল সেটা টোস্টে
+    // backend restart হওয়ার সময় (dev-এ nodemon) কয়েক সেকেন্ড 502 / network
+    // error আসে — তাই সাময়িক error-এ ৩ বার পর্যন্ত আবার চেষ্টা
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const load = async (url, label, attempt = 1) => {
+      let res;
+      try {
+        res = await fetch(url, { cache: "no-store" });
+      } catch (err) {
+        if (attempt < 4) return wait(1500 * attempt).then(() => load(url, label, attempt + 1));
+        throw new Error(`${label}: সার্ভারে কানেক্ট করা যায়নি (${err?.message || "network error"})`);
+      }
+      if ([502, 503, 504].includes(res.status) && attempt < 4) {
+        return wait(1500 * attempt).then(() => load(url, label, attempt + 1));
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(`${label}: ${data?.message || `HTTP ${res.status}`}`);
+      return data;
+    };
+    const [plansR, shopsR, themesR, announcementR] = await Promise.allSettled([
+      load("/api/admin/plans", "Plans"),
+      load("/api/admin/shops", "Shops"),
+      load("/api/admin/themes", "Themes"),
+      load("/api/admin/announcement", "Announcement"),
+    ]);
+    const ok = (r) => (r.status === "fulfilled" ? r.value : null);
+
+    if (plansR.status === "fulfilled") setPlans(Array.isArray(plansR.value) ? plansR.value : []);
+    setShops(Array.isArray(ok(shopsR)) ? ok(shopsR) : []);
+    setThemes(Array.isArray(ok(themesR)) ? ok(themesR) : []);
+    setAnnouncement(ok(announcementR)?.text || "");
+    setAnnouncementInput(ok(announcementR)?.text || "");
+
+    const failed = [plansR, shopsR, themesR, announcementR].filter((r) => r.status === "rejected");
+    if (failed.length) {
+      console.error("Plans page load errors:", failed.map((r) => r.reason));
+      notify(failed.map((r) => r.reason?.message || "লোড করা যায়নি").join(" · "), "error");
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -258,6 +278,7 @@ export default function Plans() {
         landingPages: form.landingPages,
         fullStorefront: form.fullStorefront,
         invoiceCustomization: form.invoiceCustomization,
+        fraudChecker: form.fraudChecker,
       },
       limits: {
         maxProducts: form.maxProducts,

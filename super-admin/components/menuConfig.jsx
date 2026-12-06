@@ -1,4 +1,4 @@
-import { CircleGauge, Store, Trash2, User, Layers, Inbox, FileText, Palette, GraduationCap, Activity, ShieldAlert } from "lucide-react";
+import { CircleGauge, Store, Trash2, User, Layers, Inbox, FileText, Palette, GraduationCap, Activity, ShieldAlert, ShieldCheck } from "lucide-react";
 
 // ✅ Superadmin-এর কাজ শুধু শপ তৈরি/ম্যানেজ করা — কোনো শপের
 // Products/Orders/Users/Settings ইত্যাদি shop-scoped ডেটাতে তার এক্সেস
@@ -29,6 +29,12 @@ export const superAdminNavItems = [
     icon: <Layers size={18} />,
     label: "Plans",
     href: "/plans",
+  },
+  {
+    // 🛡️ মূল প্ল্যান থেকে আলাদা add-on প্যাকেজ + শপে চালু করা
+    icon: <ShieldCheck size={18} />,
+    label: "Fraud Checker",
+    href: "/fraud-check",
   },
   {
     icon: <Palette size={18} />,

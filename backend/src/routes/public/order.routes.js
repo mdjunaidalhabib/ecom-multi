@@ -19,6 +19,7 @@ import {
   sendOrderStatusError,
 } from "../../services/orderStatusService.js";
 import { resolveAuthedCustomer } from "../../auth/resolveAuthedCustomer.js";
+import { scheduleOrderFraudCheck } from "../../services/fraudCheckService.js";
 
 // ✅ correct relative path
 import { getOrderMailSendSettings } from "../../../utils/mail/index.js";
@@ -399,6 +400,9 @@ router.post("/", async (req, res) => {
     } catch (mailErr) {
       console.error("❌ Admin Email Send Failed:", mailErr);
     }
+
+    // 🛡️ কাস্টমারের কুরিয়ার হিস্ট্রি ব্যাকগ্রাউন্ডে চেক (রেসপন্স আটকায় না)
+    scheduleOrderFraudCheck(savedOrder);
 
     return res.status(201).json(savedOrder);
   } catch (err) {

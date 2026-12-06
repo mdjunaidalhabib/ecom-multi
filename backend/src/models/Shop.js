@@ -110,6 +110,34 @@ const shopSchema = new mongoose.Schema(
     // suspendedReason ডাটাবেসে আপডেট করে (দেখুন utils/shop/shopAutoSuspend.helpers.js)
     planExpiresAt: { type: Date, default: null },
 
+    // 🛡️ Courier Fraud Checker — মূল plan থেকে আলাদা Add-on সাবস্ক্রিপশন।
+    // Super-admin FraudCheckPackage থেকে একটা প্যাকেজ শপে assign করে; লিমিট/
+    // মেয়াদ এখানে snapshot হিসেবে থাকে, তাই পরে প্যাকেজ এডিট/ডিলিট হলেও চলমান
+    // সাবস্ক্রিপশন বদলায় না। লজিক: services/fraudAddonService.js
+    fraudCheckAddon: {
+      packageId: { type: mongoose.Schema.Types.ObjectId, ref: "FraudCheckPackage", default: null },
+      packageName: { type: String, default: "" },
+      // 0 = আনলিমিটেড
+      checkLimit: { type: Number, default: 0 },
+      // লিমিট কোন সময়ের জন্য: daily = প্রতিদিন (BD সময় রাত ১২টা),
+      // monthly = প্রতি মাসে রিসেট, yearly = প্রতি বছরে
+      limitPeriod: { type: String, enum: ["daily", "monthly", "yearly"], default: "monthly" },
+      startedAt: { type: Date, default: null },
+      expiresAt: { type: Date, default: null },
+      usage: {
+        // বর্তমান লিমিট-উইন্ডো কবে শুরু (startedAt থেকে মাস/বছর ধরে গোনা)
+        windowStart: { type: Date, default: null },
+        count: { type: Number, default: 0 },
+      },
+      assignedByName: { type: String, default: "" },
+    },
+
+    // 🛡️ নতুন অর্ডার এলে নিজে থেকে fraud check হবে কিনা — ডিফল্ট বন্ধ
+    // (প্রতিটা অটো-চেকে quota খরচ হয়, তাই শপ admin নিজে চালু করবে)।
+    // fraudCheckAddon-এর বাইরে রাখা, কারণ প্যাকেজ বদলালে/বাতিল করলে ওটা
+    // পুরোটা নতুন করে লেখা হয় — সেটিংস হারানো যাবে না।
+    fraudCheckAutoCheck: { type: Boolean, default: false },
+
     // Branding
     branding: {
       logo: { type: String, default: "" },

@@ -19,6 +19,8 @@ import {
   Mail,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import FraudAddonCard from "./FraudAddonCard";
+import PlanSkeleton from "./Skeleton/PlanSkeleton";
 import { formatDateTime, formatDate } from "../lib/utils";
 
 // ✅ Header-এর brief badge-এর মতোই মেয়াদ হিসাব — এখানে বিস্তারিত কার্ডে ব্যবহার হয়
@@ -62,6 +64,7 @@ const TOGGLE_FEATURES = [
   { key: "landingPages", label: "Landing Pages" },
   { key: "fullStorefront", label: "Full Storefront (মাল্টি-প্রোডাক্ট)" },
   { key: "invoiceCustomization", label: "Invoice Design" },
+  { key: "fraudChecker", label: "Fraud Checker" },
 ];
 const LIMIT_FEATURES = [
   { key: "maxProducts", label: "Products" },
@@ -199,13 +202,7 @@ export default function Plan() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex min-h-64 items-center justify-center">
-        <Loader2 className="animate-spin text-pink-600" size={28} />
-      </div>
-    );
-  }
+  if (loading) return <PlanSkeleton />;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-slate-950 px-3 py-4 sm:p-4 md:p-6">
@@ -435,6 +432,9 @@ export default function Plan() {
             </div>
           )}
         </section>
+
+        {/* 🛡️ Courier Fraud Checker — মূল প্ল্যান থেকে আলাদা add-on */}
+        <FraudAddonCard whatsappNumber={DEV_WHATSAPP_NUMBER} />
 
         {/* All plans comparison — শপ owner এখান থেকেই দেখতে পারবে কোন প্ল্যানে
             কী কী ফিচার আছে, upgrade/downgrade অনুরোধ পাঠানোর আগে তুলনা করার জন্য */}

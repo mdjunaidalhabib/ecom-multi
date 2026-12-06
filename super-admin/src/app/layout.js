@@ -31,8 +31,9 @@ export default function RootLayout({ children }) {
       <body suppressHydrationWarning>
         <ThemeProvider>
           <div className="flex h-screen bg-pink-50 dark:bg-slate-950 transition-colors">
-            <div className="flex-1 flex flex-col">
-              <main>{children}</main>
+            {/* min-w-0 — নাহলে মোবাইলে চওড়া কনটেন্ট পুরো পেজকে স্ক্রিনের বাইরে ঠেলে দেয় */}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <main className="min-w-0">{children}</main>
             </div>
           </div>
         </ThemeProvider>
